@@ -28,4 +28,22 @@ def test_empty_categories_rejected():
 def test_empty_message_rejected():
     with pytest.raises(ValidationError):
         TicketCreate(customer_id="C1", subject="Hi", message="", channel="email")
-        
+
+
+def test_informational_only_defaults_to_false():
+    result = TicketClassification(
+        categories=["other"],
+        suggested_priority="normal",
+        rationale="x",
+    )
+    assert result.is_informational_only is False
+
+
+def test_informational_only_can_be_set_to_true():
+    result = TicketClassification(
+        categories=["other"],
+        suggested_priority="low",
+        is_informational_only=True,
+        rationale="Customer only asks for branch hours.",
+    )
+    assert result.is_informational_only is True

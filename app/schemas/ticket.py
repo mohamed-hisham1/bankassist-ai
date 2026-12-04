@@ -40,5 +40,6 @@ class TicketClassification(BaseModel):
     categories:list[TicketCategory] = Field(min_length=1)
     suggested_priority:Priority
     risk_flags:list[RiskFlag] = Field(default_factory=list)
+    is_informational_only: bool = False
     rationale:str = Field(max_length=500)
 
