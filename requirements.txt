@@ -3,3 +3,5 @@ uvicorn[standard]
 pydantic-settings
 pytest
 httpx
+langchain-google-genai
+langchain-core
