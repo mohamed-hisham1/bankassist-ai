@@ -1,7 +1,7 @@
 from fastapi import FastAPI
-
-app = FastAPI(title="BankAssist Ai",version="0.1.0")
-
+from app.api.routes import tickets
+app = FastAPI(title="BankAssist AI",version="0.1.0")
+app.include_router(tickets.router)
 
 @app.get("/health")
 def health() -> dict[str,str]:

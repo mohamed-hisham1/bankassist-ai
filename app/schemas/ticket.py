@@ -43,3 +43,16 @@ class TicketClassification(BaseModel):
     is_informational_only: bool = False
     rationale:str = Field(max_length=500)
 
+
+
+class TicketAnalysis(BaseModel):
+    """What the analyze endpoint returns to the support employee."""
+
+    categories: list[TicketCategory]
+    risk_flags: list[RiskFlag]
+    priority: Priority
+    Priority_reasons: list[str]
+    needs_human_review: bool
+    review_reasons: list[str]
+    rationale: str 
+
