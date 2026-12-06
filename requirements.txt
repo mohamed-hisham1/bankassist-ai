@@ -6,3 +6,4 @@ httpx
 langchain-google-genai
 langchain-core
 google-genai
+pyyaml
