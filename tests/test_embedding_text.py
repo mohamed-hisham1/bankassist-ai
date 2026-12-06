@@ -18,7 +18,7 @@ def make_chunk(text: str) -> PolicyChunk:
 
 def test_titles_come_before_the_text():
     result = build_embedding_text(make_chunk("Wait 3 business days."))
-    assert result == "Test Policy - Duplicate charges\\\\nWait 3 business days."
+    assert result == "Test Policy - Duplicate charges\nWait 3 business days."
 
 
 def test_disclaimer_is_removed():
