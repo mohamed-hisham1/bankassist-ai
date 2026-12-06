@@ -1,0 +1,15 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: bankassist-db
+    environment:
+      POSTGRES_USER: bankassist
+      POSTGRES_PASSWORD: bankassist_dev
+      POSTGRES_DB: bankassist
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

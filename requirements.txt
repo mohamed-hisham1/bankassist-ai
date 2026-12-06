@@ -7,3 +7,6 @@ langchain-google-genai
 langchain-core
 google-genai
 pyyaml
+sqlalchemy
+psycopg[binary]
+pgvector

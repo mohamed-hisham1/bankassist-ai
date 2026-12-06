@@ -7,5 +7,8 @@ class Settings(BaseSettings):
     llm_model : str = "gemini-3.5-flash-lite"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+    
+    database_url: str = "postgresql+psycopg://bankassist:bankassist_dev@localhost:5432/bankassist"
+    embedding_model: str = "gemini-embedding-2-preview"
+    embedding_dimensions: int = 768
 settings = Settings()
