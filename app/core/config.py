@@ -8,7 +8,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     
-    database_url: str = "postgresql+psycopg://bankassist:bankassist_dev@localhost:5432/bankassist"
+    database_url: str = "postgresql+psycopg://bankassist:bankassist_dev@localhost:5433/bankassist"
     embedding_model: str = "gemini-embedding-2-preview"
     embedding_dimensions: int = 768
 settings = Settings()
