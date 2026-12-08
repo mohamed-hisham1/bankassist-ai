@@ -14,21 +14,6 @@ from app.rag.policy_loader import load_policies
 POLICY_FOLDER = Path(__file__).resolve().parents[1] / "data" / "policies"
 
 
-@pytest.fixture
-def session():
-    try:
-        connection = engine.connect()
-    except OperationalError:
-        pytest.skip("Postgres is not running")
-    transaction = connection.begin()  # Roll back all changes after each test.
-    with Session(bind=connection, join_transaction_mode="create_savepoint") as s:
-        Base.metadata.create_all(connection)
-        s.execute(PolicyChunkRow.__table__.delete())
-        yield s
-    transaction.rollback()
-    connection.close()
-
-
 def count(session) -> int:
     return session.scalar(select(func.count()).select_from(PolicyChunkRow))
 
