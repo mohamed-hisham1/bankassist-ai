@@ -1,0 +1,23 @@
+[
+  {"id": "EVAL-EN-01", "language": "en", "query": "The shop took the money from my card two times for one coffee.", "expected_chunk_ids": ["CARD-001-S2"]},
+  {"id": "EVAL-EN-02", "language": "en", "query": "The ATM kept my card last night and the screen only showed an error.", "expected_chunk_ids": ["CARD-001-S4"]},
+  {"id": "EVAL-EN-03", "language": "en", "query": "I sent money to my cousin two days ago and it still shows pending.", "expected_chunk_ids": ["TR-001-S2"]},
+  {"id": "EVAL-EN-04", "language": "en", "query": "I typed one wrong digit in the account number and sent money to a stranger. Can I get it back?", "expected_chunk_ids": ["TR-001-S3"]},
+  {"id": "EVAL-EN-05", "language": "en", "query": "There are card purchases abroad on my statement and I never left Egypt.", "expected_chunk_ids": ["FRD-001-S2"]},
+  {"id": "EVAL-EN-06", "language": "en", "query": "My bag with my phone and wallet was stolen on the bus. Please block my card.", "expected_chunk_ids": ["FRD-001-S3"]},
+  {"id": "EVAL-EN-07", "language": "en", "query": "The app says too many failed attempts and will not let me in.", "expected_chunk_ids": ["ACC-001-S4"]},
+  {"id": "EVAL-EN-08", "language": "en", "query": "I want to change the mobile number registered on my account.", "expected_chunk_ids": ["ACC-001-S5"]},
+  {"id": "EVAL-EN-09", "language": "en", "query": "My card was declined at the pharmacy and I do not know why.", "expected_chunk_ids": ["CARD-001-S3"]},
+  {"id": "EVAL-EN-10", "language": "en", "query": "I complained three weeks ago and nobody answered. I will go to court.", "expected_chunk_ids": ["CMP-001-S2", "CMP-001-S3"]},
+  {"id": "EVAL-EN-11", "language": "en", "query": "What is the interest rate on your savings certificates?", "expected_chunk_ids": []},
+  {"id": "EVAL-EN-12", "language": "en", "query": "Can I open a joint account with my wife?", "expected_chunk_ids": []},
+  {"id": "EVAL-EN-13", "language": "en", "query": "How do I apply for a car loan?", "expected_chunk_ids": []},
+  {"id": "EVAL-AR-01", "language": "ar", "query": "اتخصم مني نفس المبلغ مرتين من نفس المحل", "expected_chunk_ids": ["CARD-001-S2"]},
+  {"id": "EVAL-AR-02", "language": "ar", "query": "ماكينة الصراف بلعت الكارت ومعرفتش اسحب", "expected_chunk_ids": ["CARD-001-S4"]},
+  {"id": "EVAL-AR-03", "language": "ar", "query": "حولت فلوس لصاحبي من يومين والتحويل لسه معلق", "expected_chunk_ids": ["TR-001-S2"]},
+  {"id": "EVAL-AR-04", "language": "ar", "query": "في عمليات على الكارت بتاعي معملتهاش أنا", "expected_chunk_ids": ["FRD-001-S2"]},
+  {"id": "EVAL-AR-05", "language": "ar", "query": "حسابي اتقفل بعد ما دخلت الباسورد غلط كذا مرة", "expected_chunk_ids": ["ACC-001-S4"]},
+  {"id": "EVAL-AR-06", "language": "ar", "query": "ضاعت مني المحفظة والكارت جواها", "expected_chunk_ids": ["FRD-001-S3"]},
+  {"id": "EVAL-AR-07", "language": "ar", "query": "عايز أعرف شروط فتح حساب توفير جديد", "expected_chunk_ids": []},
+  {"id": "EVAL-AR-08", "language": "ar", "query": "الفرع بيفتح امتى يوم الجمعة؟", "expected_chunk_ids": []}
+]
