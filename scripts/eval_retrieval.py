@@ -6,11 +6,12 @@ from app.rag.eval_cases import load_eval_cases, run_cases
 from app.rag.metrics import CaseResult, summarize, threshold_report
 from app.rag.policy_loader import load_policies
 from app.rag.retriever import PolicyRetriever
+from app.core.config import settings
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY_FOLDER = ROOT / "data" / "policies"
 EVAL_FILE = ROOT / "data" / "eval" / "retrieval_eval.json"
-TOP_K = 4
+TOP_K = settings.retrieval_top_k
 THRESHOLDS = [round(0.20 + 0.05 * step, 2) for step in range(11)]  # 0.20 ... 0.70
 
 
@@ -53,7 +54,14 @@ def main() -> None:
         kept = f"{row['answerable_kept']}/{row['answerable_total']}"
         rejected = f"{row['unanswerable_rejected']}/{row['unanswerable_total']}"
         print(f"{row['threshold']:<9} {kept:<21} {rejected}")
-
+    
+    
+    chosen = threshold_report(results, [settings.retrieval_max_distance])[0]
+    print(
+        f"\nconfigured cut-off {settings.retrieval_max_distance}: "
+        f"kept {chosen['answerable_kept']}/{chosen['answerable_total']} good questions, "
+        f"rejected {chosen['unanswerable_rejected']}/{chosen['unanswerable_total']} no-policy questions"
+    )
 
 if __name__ == "__main__":
     main()

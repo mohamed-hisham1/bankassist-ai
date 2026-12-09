@@ -11,4 +11,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://bankassist:bankassist_dev@localhost:5433/bankassist"
     embedding_model: str = "gemini-embedding-2-preview"
     embedding_dimensions: int = 768
+    # Search settings. The cut-off was chosen from scripts/eval_retrieval.py (21 questions)
+    # for the embedding model above. If the model or dimensions change, measure it again.
+    retrieval_top_k: int = 4
+    retrieval_max_distance: float = 0.33
+
 settings = Settings()

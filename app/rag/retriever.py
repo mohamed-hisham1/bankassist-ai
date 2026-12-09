@@ -25,6 +25,19 @@ class PolicyRetriever:
         # None means "no cut-off yet". We pick a real number from the eval, not by guessing.
         self._max_distance = max_distance
 
+
+        
+    @classmethod
+    def from_settings(cls, session: Session, embedder: Embedder) -> "PolicyRetriever":
+        """The retriever as the real pipeline should use it: top-K and cut-off from config."""
+        return cls(
+            session,
+            embedder,
+            top_k=settings.retrieval_top_k,
+            max_distance=settings.retrieval_max_distance,
+        )
+
+    
     def search(self, query: str) -> RetrievalResult:
         if not query.strip():
             raise ValueError("query must not be blank")

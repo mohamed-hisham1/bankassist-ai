@@ -8,6 +8,7 @@ from app.rag.ingest import ingest_policies
 from app.rag.policy_loader import load_policies
 from app.rag.retriever import PolicyRetriever
 from app.schemas.retrieval import RetrievalStatus
+from app.core.config import settings
 
 POLICY_FOLDER = Path(__file__).resolve().parents[1] / "data" / "policies"
 
@@ -82,3 +83,22 @@ def test_wrong_vector_size_is_rejected(session):
 def test_top_k_below_one_is_rejected(session):
     with pytest.raises(ValueError):
         PolicyRetriever(session, FakeEmbedder(), top_k=0)
+
+
+def test_configured_cutoff_is_the_value_chosen_from_the_eval():
+    # If you change these, run scripts/eval_retrieval.py again and update this test on purpose.
+    assert settings.retrieval_top_k == 4
+    assert settings.retrieval_max_distance == 0.33
+
+
+def test_from_settings_applies_the_configured_cutoff(session, policies):
+    retriever = PolicyRetriever.from_settings(session, FakeEmbedder())
+
+    far = retriever.search("zzzz qqqq")
+    assert far.status == RetrievalStatus.NO_RELEVANT_POLICY
+    assert far.chunks == []
+
+    chunk = policies[0].chunks[1]
+    close = retriever.search(build_embedding_text(chunk))
+    assert close.status == RetrievalStatus.OK
+    assert close.chunks[0].chunk_id == chunk.chunk_id
