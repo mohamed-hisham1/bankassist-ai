@@ -156,3 +156,32 @@ def test_the_llm_receives_a_system_message_and_the_ticket_message():
     system_message, human_message = llm.messages
     assert system_message.type == "system" and human_message.type == "human"
     assert "charged twice" in human_message.content
+
+
+
+def test_dropped_draft_keeps_its_text_only_in_the_reviewer_field():
+    bad = LLMDraft(reply_text="Wait 3 days.", cited_chunk_ids=["FRD-001-S9"])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.reply_text is None # still empty: nothing unchecked looks ready
+    assert result.rejected_reply_text == "Wait 3 days."
+
+
+def test_a_good_draft_has_no_rejected_text():
+    result = ResponseDrafter(FakeLLM(result=_good_draft())).draft(_ticket(), _analysis(),
+    _retrieval(_chunk()))
+    assert result.status == DraftStatus.DRAFTED
+    assert result.rejected_reply_text is None
+
+
+def test_failures_without_a_parsed_draft_have_no_rejected_text():
+    no_policy = ResponseDrafter(FakeLLM()).draft(_ticket(), _analysis(), _no_policy())
+    llm_down = ResponseDrafter(FakeLLM(error=RuntimeError("quota"))).draft(
+    _ticket(), _analysis(), _retrieval(_chunk())
+    )
+    broken = ResponseDrafter(FakeLLM(result={"reply_text": "Hello"})).draft(
+    _ticket(), _analysis(), _retrieval(_chunk())
+    )
+    for result in (no_policy, llm_down, broken):
+        assert result.rejected_reply_text is None
+

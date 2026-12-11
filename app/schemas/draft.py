@@ -31,6 +31,7 @@ class DraftResult(BaseModel):
     reply_text: str | None = None
     cited_chunk_ids: list[str] = Field(default_factory=list)
     problems: list[DraftProblem] = Field(default_factory=list)
+    rejected_reply_text: str | None = None
     prompt_version: str
     model_name: str | None = None
     latency_ms: int | None = None
