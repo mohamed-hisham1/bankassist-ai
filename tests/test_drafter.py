@@ -115,7 +115,7 @@ def test_invalid_llm_output_goes_to_a_human():
 
 
 def test_citing_a_chunk_that_was_not_retrieved_drops_the_draft():
-    bad = LLMDraft(reply_text="Wait 3 days.", cited_chunk_ids=["FRD-001-S9"])
+    bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=["FRD-001-S9"])
     result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
@@ -125,7 +125,7 @@ def test_citing_a_chunk_that_was_not_retrieved_drops_the_draft():
 
 
 def test_a_draft_without_citations_is_dropped():
-    bad = LLMDraft(reply_text="Wait 3 days.", cited_chunk_ids=[])
+    bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=[])
     result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
@@ -185,3 +185,30 @@ def test_failures_without_a_parsed_draft_have_no_rejected_text():
     for result in (no_policy, llm_down, broken):
         assert result.rejected_reply_text is None
 
+def test_a_promised_refund_is_dropped_and_kept_for_the_reviewer_only():
+    bad = LLMDraft(
+        reply_text="We will refund you. Please wait 3 business days.", cited_chunk_ids=["CARD-001-S2"]
+    )
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.problems == [DraftProblem.PROMISED_OUTCOME]
+    assert result.reply_text is None
+    assert result.rejected_reply_text == bad.reply_text
+
+
+def test_a_number_from_a_retrieved_but_uncited_chunk_is_dropped():
+    limit = _chunk("TR-001-S4", text="The daily limit is 50,000 EGP.")
+    bad = LLMDraft(reply_text="Your limit is 50,000 EGP.", cited_chunk_ids=["CARD-001-S2"])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk(), limit))
+
+    assert result.problems == [DraftProblem.UNSUPPORTED_NUMBER]
+
+
+def test_a_pin_from_the_ticket_is_never_repeated():
+    ticket = _ticket("My PIN 4821 keeps failing.")
+    bad = LLMDraft(reply_text="We checked 4821 for you.", cited_chunk_ids=["CARD-001-S2"])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
+
+    assert DraftProblem.SENSITIVE_DATA_IN_REPLY in result.problems
+    assert result.reply_text is None

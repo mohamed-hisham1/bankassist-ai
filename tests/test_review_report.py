@@ -3,7 +3,7 @@ import pytest
 from app.schemas.draft import DraftProblem, DraftResult, DraftStatus
 from app.schemas.retrieval import RetrievalResult, RetrievalStatus, RetrievedChunk
 from app.schemas.ticket import Priority, TicketAnalysis, TicketCategory, TicketCreate
-from app.services.review_report import format_report, format_review_block
+from app.services.review_report import format_report, format_review_block, summary_line
 from scripts.review_drafts import pick_rows, review_one, search_text
 
 
@@ -133,11 +133,27 @@ def test_review_one_feeds_the_drafter_the_cutoff_search_not_the_nearest_search()
     nearest = _result(_chunk(), _chunk("TR-001-S4", 0.5))
     real, seen_only, drafter = FakeRetriever(kept), FakeRetriever(nearest), FakeDrafter()
 
-    block = review_one(row, FakeAnalyzer(), real, seen_only, drafter)
+    block, summary = review_one(row, FakeAnalyzer(), real, seen_only, drafter)
 
     assert drafter.retrieval_seen is kept
     assert real.queries == seen_only.queries == ["Double charge\nTwice."]
     assert "## DEV-004" in block
+    assert "DEV-004" in summary
+
+
+def test_summary_line_formats_ticket_status_and_problems():
+    draft = DraftResult(
+        status=DraftStatus.NEEDS_HUMAN,
+        problems=[DraftProblem.ACTION_CLAIM],
+        prompt_version="draft-v1",
+    )
+    assert summary_line("DEV-007", draft) == "DEV-007  needs_human  action_claim"
+
+    draft_ok = DraftResult(
+        status=DraftStatus.DRAFTED,
+        prompt_version="draft-v1",
+    )
+    assert summary_line("DEV-004", draft_ok) == "DEV-004  drafted"
 
 
 def test_search_text_joins_subject_and_message():

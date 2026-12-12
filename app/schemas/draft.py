@@ -15,6 +15,10 @@ class DraftProblem(str, Enum):
     EMPTY_REPLY = "empty_reply"
     NO_CITATIONS = "no_citations"
     UNKNOWN_CITATION = "unknown_citation"
+    SENSITIVE_DATA_IN_REPLY = "sensitive_data_in_reply"  # card number, PIN, OTP or password
+    UNSUPPORTED_NUMBER = "unsupported_number"  # a number not found in a cited policy or the ticket
+    PROMISED_OUTCOME = "promised_outcome"  # a promised refund, reversal, fix or arrival
+    ACTION_CLAIM = "action_claim"  # says an action is already done ("we have escalated")
 
 
 class LLMDraft(BaseModel):

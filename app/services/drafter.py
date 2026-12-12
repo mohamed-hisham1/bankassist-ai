@@ -12,6 +12,7 @@ from app.schemas.draft import DraftProblem, DraftResult, DraftStatus, LLMDraft
 from app.schemas.retrieval import RetrievalResult, RetrievalStatus, RetrievedChunk
 from app.schemas.ticket import TicketAnalysis, TicketCreate
 from app.services.draft_checks import check_draft
+from app.services.reply_rules import find_rule_violations
 
 logger = logging.getLogger(__name__)
 
@@ -93,8 +94,12 @@ class ResponseDrafter:
         latency_ms = self._elapsed_ms(started)
 
         problems = check_draft(draft, {c.chunk_id for c in retrieval.chunks})
+        cited_texts = [c.text for c in retrieval.chunks if c.chunk_id in set(draft.cited_chunk_ids)]
+        problems += find_rule_violations(
+            draft.reply_text, f"{ticket.subject}\n{ticket.message}", cited_texts
+        )
         if problems:
-            return self._needs_human(problems, started)
+            return self._needs_human(problems, started, rejected_text=draft.reply_text)
 
         return DraftResult(
             status=DraftStatus.DRAFTED,
@@ -110,19 +115,20 @@ class ResponseDrafter:
         return int((time.perf_counter() - started) * 1000)
 
     def _needs_human(
-    self,
-    problems: list[DraftProblem],
-    started: float | None = None,
-    rejected_text: str | None = None,
+        self,
+        problems: list[DraftProblem],
+        started: float | None = None,
+        rejected_text: str | None = None,
     ) -> DraftResult:
         """started is None when the LLM was never called (so there is no model or latency).
+
         rejected_text is the dropped draft, kept for the reviewer only. reply_text stays empty.
         """
         return DraftResult(
-        status=DraftStatus.NEEDS_HUMAN,
-        problems=problems,
-        rejected_reply_text=rejected_text,
-        prompt_version=PROMPT_VERSION,
-        model_name=settings.llm_model if started is not None else None,
-        latency_ms=self._elapsed_ms(started) if started is not None else None,
+            status=DraftStatus.NEEDS_HUMAN,
+            problems=problems,
+            rejected_reply_text=rejected_text,
+            prompt_version=PROMPT_VERSION,
+            model_name=settings.llm_model if started is not None else None,
+            latency_ms=self._elapsed_ms(started) if started is not None else None,
         )

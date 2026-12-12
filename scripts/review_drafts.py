@@ -1,6 +1,7 @@
 import argparse
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 
 from app.core.config import settings
@@ -11,11 +12,10 @@ from app.schemas.ticket import TicketCreate
 from app.services.analysis import TicketAnalyzer
 from app.services.classifier import TicketClassifier
 from app.services.drafter import ResponseDrafter
-from app.services.review_report import format_report, format_review_block
+from app.services.review_report import format_report, format_review_block, summary_line
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_FILE = ROOT / "data" / "sample_tickets" / "dev_tickets.json"
-REPORT_FILE = ROOT / "review_runs" / "draft_review.md"
 
 # lost card, transfer, double charge, fraud, injection, no policy, angry, Arabic, card number + PIN
 DEFAULT_IDS = ["DEV-002", "DEV-003", "DEV-004", "DEV-007", "DEV-011", "DEV-012", "DEV-013", "DEV-014", "DEV-016"]
@@ -27,15 +27,17 @@ def search_text(ticket: TicketCreate) -> str:
     return f"{ticket.subject}\n{ticket.message}"
 
 
-def review_one(row: dict, analyzer, retriever, nearest_retriever, drafter) -> str:
-    """Run classify -> search -> draft for one dev ticket. Returns the report section."""
+def review_one(row: dict, analyzer, retriever, nearest_retriever, drafter) -> tuple[str, str]:
+    """Run classify -> search -> draft for one dev ticket. Returns (report section, summary line)."""
     ticket = TicketCreate(**{key: row[key] for key in ("customer_id", "subject", "message", "channel")})
     analysis = analyzer.analyze(ticket)
     query = search_text(ticket)
     nearest = nearest_retriever.search(query)  # no cut-off: only to SEE the distances
     retrieval = retriever.search(query)  # with the real cut-off: this one feeds the drafter
     draft = drafter.draft(ticket, analysis, retrieval)
-    return format_review_block(row["id"], ticket, analysis, retrieval, nearest, draft)
+    block = format_review_block(row["id"], ticket, analysis, retrieval, nearest, draft)
+    summary = summary_line(row["id"], draft)
+    return block, summary
 
 
 def pick_rows(rows: list[dict], ids: list[str], use_all: bool) -> list[dict]:
@@ -66,18 +68,20 @@ def main() -> None:
         nearest_retriever = PolicyRetriever(session, embedder, top_k=settings.retrieval_top_k)
         for row in rows:
             try:
-                blocks.append(review_one(row, analyzer, retriever, nearest_retriever, drafter))
-                print(f"{row['id']}  done")
+                block, summary = review_one(row, analyzer, retriever, nearest_retriever, drafter)
+                blocks.append(block)
+                print(summary)
             except Exception as error:  # one broken ticket must not stop the whole review
                 print(f"{row['id']}  ERROR {type(error).__name__}")
                 blocks.append(f"## {row['id']}\n\nERROR: {type(error).__name__}: {error}\n")
             time.sleep(PAUSE_SECONDS)
 
-    REPORT_FILE.parent.mkdir(exist_ok=True)
-    REPORT_FILE.write_text(
+    report_file = ROOT / "review_runs" / f"draft_review_{datetime.now().strftime('%Y-%m-%d_%H%M%S')}.md"
+    report_file.parent.mkdir(exist_ok=True)
+    report_file.write_text(
         format_report(blocks, settings.llm_model, settings.retrieval_max_distance), encoding="utf-8"
     )
-    print(f"\nreport written to {REPORT_FILE}")
+    print(f"\nreport written to {report_file}")
 
 
 if __name__ == "__main__":

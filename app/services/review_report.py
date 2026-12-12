@@ -66,6 +66,14 @@ def format_review_block(
     return "\n".join(lines)
 
 
+def summary_line(ticket_id: str, draft: DraftResult) -> str:
+    """Build one summary line for a reviewed ticket, e.g. DEV-007  needs_human  action_claim."""
+    parts = [ticket_id, draft.status.value]
+    for p in draft.problems:
+        parts.append(p.value)
+    return "  ".join(parts)
+
+
 def format_report(blocks: list[str], model_name: str, max_distance: float) -> str:
     header = [
         "# Draft review",
