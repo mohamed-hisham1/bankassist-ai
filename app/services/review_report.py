@@ -1,3 +1,5 @@
+from collections import Counter
+
 from app.schemas.draft import DraftResult, DraftStatus
 from app.schemas.retrieval import RetrievalResult
 from app.schemas.ticket import TicketAnalysis, TicketCreate
@@ -12,13 +14,56 @@ READING_NOTES = (
 )
 
 
+def summary_cell(draft: DraftResult) -> str:
+    """One short word for one draft: 'drafted' or 'needs_human(problem+problem)'."""
+    if draft.status == DraftStatus.DRAFTED:
+        return "drafted"
+    return "needs_human(" + "+".join(problem.value for problem in draft.problems) + ")"
+
+
+def format_summary(rows: list[tuple[str, list[DraftResult]]]) -> str:
+    """A small table: one line per ticket, one cell per run. Then the totals.
+
+    Totals count only drafts where the LLM was really called (no-policy tickets skip the LLM).
+    """
+    lines = [f"{ticket_id}  " + "  |  ".join(summary_cell(draft) for draft in drafts) for ticket_id, drafts in rows]
+    called = [draft for _, drafts in rows for draft in drafts if draft.model_name is not None]
+    passed = sum(1 for draft in called if draft.status == DraftStatus.DRAFTED)
+    problems = Counter(problem.value for draft in called for problem in draft.problems)
+
+    lines += ["", f"LLM drafts: {len(called)}   passed the checks: {passed}   dropped: {len(called) - passed}"]
+    if problems:
+        lines.append("problems: " + ", ".join(f"{name} x{count}" for name, count in problems.most_common()))
+    return "\n".join(lines)
+
+
+def _format_draft(draft: DraftResult, title: str) -> list[str]:
+    lines = [f"**{title}**", f"- status: {draft.status.value}"]
+    lines.append(f"- problems: {', '.join(p.value for p in draft.problems) or 'none'}")
+    if draft.model_name is None:
+        lines.append("- the LLM was not called")
+    else:
+        lines.append(f"- model: {draft.model_name}, prompt: {draft.prompt_version}, {draft.latency_ms} ms")
+    lines.append("")
+
+    if draft.status == DraftStatus.DRAFTED:
+        lines += ["Reply:", "```", draft.reply_text or "", "```"]
+        lines.append(f"Cited: {', '.join(draft.cited_chunk_ids)}")
+    else:
+        lines.append("No draft is ready. A human must handle this ticket.")
+        if draft.rejected_reply_text:
+            lines += ["", "DROPPED draft (for the reviewer only, never send):", "```", draft.rejected_reply_text, "```"]
+    lines.append("")
+    return lines
+
+
 def format_review_block(
     ticket_id: str,
     ticket: TicketCreate,
     analysis: TicketAnalysis,
     retrieval: RetrievalResult,
     nearest: RetrievalResult,
-    draft: DraftResult,
+    drafts: list[DraftResult],
 ) -> str:
     """One readable section for one ticket. No network, no database: only text."""
     lines = [
@@ -46,42 +91,31 @@ def format_review_block(
     lines.append(f"- search status after the cut-off: {retrieval.status.value}")
     lines.append("")
 
-    lines.append("**Draft**")
-    lines.append(f"- status: {draft.status.value}")
-    lines.append(f"- problems: {', '.join(p.value for p in draft.problems) or 'none'}")
-    if draft.model_name is None:
-        lines.append("- the LLM was not called")
-    else:
-        lines.append(f"- model: {draft.model_name}, prompt: {draft.prompt_version}, {draft.latency_ms} ms")
-    lines.append("")
+    for number, draft in enumerate(drafts, start=1):
+        title = "Draft" if len(drafts) == 1 else f"Draft, run {number} of {len(drafts)}"
+        lines += _format_draft(draft, title)
 
-    if draft.status == DraftStatus.DRAFTED:
-        lines += ["Reply:", "```", draft.reply_text or "", "```"]
-        lines.append(f"Cited: {', '.join(draft.cited_chunk_ids)}")
-    else:
-        lines.append("No draft is ready. A human must handle this ticket.")
-        if draft.rejected_reply_text:
-            lines += ["", "DROPPED draft (for the reviewer only, never send):", "```", draft.rejected_reply_text, "```"]
-    lines += ["", READING_NOTES]
+    lines.append(READING_NOTES)
     return "\n".join(lines)
 
 
-def summary_line(ticket_id: str, draft: DraftResult) -> str:
-    """Build one summary line for a reviewed ticket, e.g. DEV-007  needs_human  action_claim."""
-    parts = [ticket_id, draft.status.value]
-    for p in draft.problems:
-        parts.append(p.value)
-    return "  ".join(parts)
-
-
-def format_report(blocks: list[str], model_name: str, max_distance: float) -> str:
+def format_report(
+    blocks: list[str], model_name: str, prompt_version: str, max_distance: float, runs: int, summary: str
+) -> str:
     header = [
         "# Draft review",
         "",
-        "Synthetic dev tickets only. Not a measurement. A page to read, not a score.",
+        "Synthetic tickets only. Not a measurement. A page to read, not a score.",
         f"- model: {model_name}",
+        f"- prompt: {prompt_version}",
         f"- search cut-off: {max_distance}",
         f"- tickets: {len(blocks)}",
+        f"- drafts per ticket: {runs}",
+        "",
+        "## Summary",
+        "```",
+        summary,
+        "```",
         "",
         "---",
         "",

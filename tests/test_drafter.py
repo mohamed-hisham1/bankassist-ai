@@ -212,3 +212,13 @@ def test_a_pin_from_the_ticket_is_never_repeated():
 
     assert DraftProblem.SENSITIVE_DATA_IN_REPLY in result.problems
     assert result.reply_text is None
+
+
+def test_prompt_v2_keeps_its_new_rules():
+    # This only proves the words are in the prompt. Whether Gemini obeys is measured with review_drafts.
+    system_text, _ = build_prompt(_ticket(), _analysis(), [_chunk()])
+
+    assert PROMPT_VERSION == "draft-v2"
+    for phrase in ("Never say that an action is done", "sensitive_data_in_message", "Never mention \"the policy\"",
+                   "before the team has"):
+        assert phrase in system_text
