@@ -81,6 +81,7 @@ _PROMISE_PATTERNS = [
 _DONE_VERBS = (
     "blocked|escalated|refunded|reversed|opened|sent|issued|processed|cancel(?:l)?ed|replaced"
     "|updated|approved|resolved|credited|frozen|unblocked|fixed"
+    "|marked|flagged|logged|registered|recorded|assigned"
 )
 # work that is "under way" ("is being passed / escalated" stays allowed, the prompt asks for it)
 _UNDER_WAY = (
@@ -92,7 +93,7 @@ _ACTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
         rf"\bwe(?:\s+have|'ve)\s+(?:already\s+)?(?:{_DONE_VERBS})\b",
-        r"\b(?:card|account|case|request|transfer|payment|refund|replacement)\b[^.]{0,20}"
+        r"\b(?:card|account|case|request|transfer|payment|refund|replacement|report|ticket|complaint|inquiry|matter)\b[^.]{0,20}"
         rf"\b(?:has|have)\s+(?:now\s+|already\s+)?been\s+(?:{_DONE_VERBS})\b",
         r"(?<![\u0600-\u06FF])تم\s+(?:حظر|إيقاف|ايقاف|وقف|تصعيد|استرداد|رد|إعادة|اعادة|إلغاء|الغاء|فتح|إصدار|اصدار"
         r"|إرسال|ارسال|تجميد|استبدال)",

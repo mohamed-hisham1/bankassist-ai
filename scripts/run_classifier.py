@@ -1,3 +1,4 @@
+import argparse
 import json
 import time
 from pathlib import Path
@@ -5,7 +6,10 @@ from pathlib import Path
 from app.schemas.ticket import TicketCreate
 from app.services.classifier import ClassificationError, TicketClassifier
 
-rows = json.loads(Path("data/sample_tickets/dev_tickets.json").read_text(encoding="utf-8"))
+parser = argparse.ArgumentParser(description="Score the classifier on a tickets file.")
+parser.add_argument("--file", default="data/sample_tickets/dev_tickets.json", help="tickets file (default: dev tickets)")
+args = parser.parse_args()
+rows = json.loads(Path(args.file).read_text(encoding="utf-8"))
 clf = TicketClassifier()
 cats_covered = 0
 flags_covered = 0

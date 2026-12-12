@@ -83,6 +83,23 @@ REAL_DRAFTS = [
         [CARD_S3],
         [],
     ),
+    (
+        "DEV-007-v2",
+        "Unknown transactions\nThere are 3 transactions on my card that I never made, about 12,000 EGP in total.",
+        "We understand your concern regarding the unknown transactions on your card. This report has been "
+        "marked as urgent and is being escalated to the fraud specialist team immediately for review. "
+        "Please advise to block your card or account access.",
+        [FRD_S2],
+        [P.ACTION_CLAIM],
+    ),
+    (
+        "DEV-007-v2-ok",
+        "Unknown transactions\nThere are 3 transactions on my card that I never made, about 12,000 EGP in total.",
+        "Thank you for reaching out regarding the unrecognized transactions. This report is being escalated "
+        "to the fraud specialist team immediately. Please block your card or account access.",
+        [FRD_S2],
+        [],
+    ),
 ]
 
 
@@ -207,6 +224,9 @@ def test_denials_and_safe_wording_are_not_flagged(reply):
         "Your card has been blocked.",
         "تم حظر بطاقتك",
         "قمنا بتصعيد الحالة",
+        "This report has been marked as urgent.",
+        "We have flagged your case as urgent.",
+        "Your ticket has been logged.",
     ],
 )
 def test_action_claims_are_flagged(reply):
@@ -219,6 +239,9 @@ def test_action_claims_are_flagged(reply):
         "Your case is being escalated to the team.",
         "Please tell us if your card has been blocked.",
         "We have not blocked your card yet.",
+        "Your request is being passed to the team for review.",
+        "We have received your report.",
+        "Please tell us if the report has been marked as urgent.",
     ],
 )
 def test_ongoing_or_negated_wording_is_not_an_action_claim(reply):

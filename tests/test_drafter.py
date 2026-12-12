@@ -214,11 +214,19 @@ def test_a_pin_from_the_ticket_is_never_repeated():
     assert result.reply_text is None
 
 
-def test_prompt_v2_keeps_its_new_rules():
+def test_prompt_v3_keeps_its_new_rules():
     # This only proves the words are in the prompt. Whether Gemini obeys is measured with review_drafts.
     system_text, _ = build_prompt(_ticket(), _analysis(), [_chunk()])
 
-    assert PROMPT_VERSION == "draft-v2"
-    for phrase in ("Never say that an action is done", "sensitive_data_in_message", "Never mention \"the policy\"",
-                   "before the team has"):
+    assert PROMPT_VERSION == "draft-v3"
+    for phrase in (
+        "Never say that an action is done",
+        "sensitive_data_in_message",
+        "Never mention \"the policy\"",
+        "before the team has",
+        "\"we are reviewing\"",
+        "Mention the fraud team only if the risk flags include suspected_fraud",
+        "about the customer's exact issue",
+        "angry or upset",
+    ):
         assert phrase in system_text
