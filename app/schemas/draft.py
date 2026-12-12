@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 class DraftStatus(str, Enum):
     DRAFTED = "drafted"  # passed the automatic checks. It still needs a human.
+    HOLDING_REPLY = "holding_reply"  # the LLM had no policy claim to cite. Our code wrote a fixed safe reply.
     NEEDS_HUMAN = "needs_human"  # no usable draft. A human must handle the ticket.
 
 

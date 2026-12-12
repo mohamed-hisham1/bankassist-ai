@@ -133,7 +133,7 @@ def test_summary_counts_only_drafts_where_the_llm_was_called():
     summary = format_summary(rows)
 
     assert "DEV-013  drafted  |  needs_human(promised_outcome)" in summary
-    assert "LLM drafts: 4   passed the checks: 3   dropped: 1" in summary
+    assert "LLM drafts: 4   passed the checks: 3   holding reply: 0   dropped: 1" in summary
     assert "problems: promised_outcome x1" in summary
     assert "no_relevant_policy" not in summary.split("problems:")[-1]
 
@@ -209,3 +209,33 @@ def test_pick_rows_keeps_the_order_asked_and_rejects_unknown_ids():
     assert len(pick_rows(rows, [], use_all=True)) == 3
     with pytest.raises(SystemExit):
         pick_rows(rows, ["Z"], use_all=False)
+
+
+def _holding():
+    return DraftResult(
+        status=DraftStatus.HOLDING_REPLY,
+        reply_text="Thank you for contacting us. Your request is being passed to the team for review.",
+        problems=[DraftProblem.NO_CITATIONS],
+        rejected_reply_text="Gemini text without a citation.",
+        prompt_version="draft-v4",
+        model_name="fake-model",
+        latency_ms=7,
+    )
+
+
+def test_a_holding_reply_is_labelled_as_written_by_our_code():
+    block = format_review_block(
+        "DEV-003", _ticket(), _analysis(), _result(_chunk()), _result(_chunk()), [_holding()]
+    )
+    assert "Holding reply (written by our code, not by Gemini):" in block
+    assert "Your request is being passed to the team for review." in block
+    assert "Gemini's own text, not used (for the reviewer only):" in block
+    assert "Gemini text without a citation." in block
+    assert "Reply:" not in block
+
+
+def test_summary_counts_holding_replies_separately():
+    summary = format_summary([("DEV-003", [_drafted(), _holding(), _dropped()])])
+
+    assert "DEV-003  drafted  |  holding(no_citations)  |  needs_human(promised_outcome)" in summary
+    assert "LLM drafts: 3   passed the checks: 1   holding reply: 1   dropped: 1" in summary

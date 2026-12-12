@@ -3,6 +3,7 @@ from app.schemas.draft import DraftProblem, DraftStatus, LLMDraft
 from app.schemas.retrieval import RetrievalResult, RetrievalStatus, RetrievedChunk
 from app.schemas.ticket import Priority, TicketAnalysis, TicketCategory, TicketCreate
 from app.services.drafter import PROMPT_VERSION, ResponseDrafter, build_prompt
+from app.services.holding_reply import ARABIC, ENGLISH
 
 
 class FakeLLM:
@@ -37,13 +38,17 @@ def _analysis():
     )
 
 
-def _chunk(chunk_id="CARD-001-S2", text="A duplicate charge is checked after 3 business days."):
+def _chunk(
+    chunk_id="CARD-001-S2",
+    text="A duplicate charge is checked after 3 business days.",
+    section_title="Duplicate charges",
+):
     return RetrievedChunk(
         chunk_id=chunk_id,
         policy_id=chunk_id.rsplit("-S", 1)[0],
         policy_title="Card Transactions and Card Problems",
         policy_version="1.0",
-        section_title="Duplicate charges",
+        section_title=section_title,
         text=text,
         distance=0.2,
     )
@@ -124,12 +129,78 @@ def test_citing_a_chunk_that_was_not_retrieved_drops_the_draft():
     assert result.latency_ms is not None
 
 
-def test_a_draft_without_citations_is_dropped():
+def test_a_draft_without_citations_becomes_the_holding_reply():
     bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=[])
     result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
-    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.status == DraftStatus.HOLDING_REPLY
+    assert result.reply_text == ENGLISH  # written by our code, not by the LLM
     assert result.problems == [DraftProblem.NO_CITATIONS]
+    assert result.rejected_reply_text == "Please wait."
+    assert result.cited_chunk_ids == []
+
+
+def test_the_holding_reply_follows_the_language_of_the_ticket():
+    ticket = _ticket("حولت ٢٠٠٠ جنيه لصاحبي ومحدش استلمها")
+    bad = LLMDraft(reply_text="من فضلك انتظر.", cited_chunk_ids=[])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
+
+    assert result.status == DraftStatus.HOLDING_REPLY and result.reply_text == ARABIC
+
+
+def test_no_citations_plus_another_problem_is_still_dropped_not_replaced():
+    bad = LLMDraft(reply_text="Please wait 9 business days.", cited_chunk_ids=[])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.problems == [DraftProblem.NO_CITATIONS, DraftProblem.UNSUPPORTED_NUMBER]
+    assert result.reply_text is None
+
+
+GUARDRAIL = dict(
+    chunk_id="CARD-001-S6",
+    text="Agents must not promise a result. The normal review time is 10 business days.",
+    section_title="What agents must not promise",
+)
+
+
+def test_a_guardrail_is_never_a_source_so_its_number_is_not_allowed():
+    bad = LLMDraft(reply_text="The normal review time is 10 business days.", cited_chunk_ids=["CARD-001-S6"])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(
+        _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
+    )
+
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert DraftProblem.UNSUPPORTED_NUMBER in result.problems
+    assert result.reply_text is None
+
+
+def test_citing_only_a_guardrail_with_a_clean_text_gives_the_holding_reply():
+    bad = LLMDraft(reply_text="Your request is being passed to the team.", cited_chunk_ids=["CARD-001-S6"])
+    result = ResponseDrafter(FakeLLM(result=bad)).draft(
+        _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
+    )
+
+    assert result.status == DraftStatus.HOLDING_REPLY and result.reply_text == ENGLISH
+
+
+def test_a_guardrail_citation_is_removed_but_the_real_citation_stays():
+    draft = LLMDraft(
+        reply_text="Please wait 3 business days.", cited_chunk_ids=["CARD-001-S6", "CARD-001-S2"]
+    )
+    result = ResponseDrafter(FakeLLM(result=draft)).draft(
+        _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
+    )
+
+    assert result.status == DraftStatus.DRAFTED
+    assert result.cited_chunk_ids == ["CARD-001-S2"]
+
+
+def test_the_prompt_marks_guardrail_sections():
+    _, human_text = build_prompt(_ticket(), _analysis(), [_chunk(), _chunk(**GUARDRAIL)])
+
+    assert 'id="CARD-001-S6" role="guardrail"' in human_text
+    assert 'id="CARD-001-S2" role="rule"' in human_text
 
 
 def test_prompt_contains_every_retrieved_chunk_with_its_id_and_text():
@@ -214,11 +285,11 @@ def test_a_pin_from_the_ticket_is_never_repeated():
     assert result.reply_text is None
 
 
-def test_prompt_v3_keeps_its_new_rules():
+def test_prompt_v4_keeps_its_new_rules():
     # This only proves the words are in the prompt. Whether Gemini obeys is measured with review_drafts.
     system_text, _ = build_prompt(_ticket(), _analysis(), [_chunk()])
 
-    assert PROMPT_VERSION == "draft-v3"
+    assert PROMPT_VERSION == "draft-v4"
     for phrase in (
         "Never say that an action is done",
         "sensitive_data_in_message",
@@ -228,5 +299,8 @@ def test_prompt_v3_keeps_its_new_rules():
         "Mention the fraud team only if the risk flags include suspected_fraud",
         "about the customer's exact issue",
         "angry or upset",
+        "role=\"guardrail\"",
+        "never cite them",
+        "never a guardrail section",
     ):
         assert phrase in system_text

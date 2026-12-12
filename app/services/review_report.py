@@ -15,10 +15,11 @@ READING_NOTES = (
 
 
 def summary_cell(draft: DraftResult) -> str:
-    """One short word for one draft: 'drafted' or 'needs_human(problem+problem)'."""
+    """One short word for one draft: 'drafted', 'holding(problem)' or 'needs_human(problem+problem)'."""
     if draft.status == DraftStatus.DRAFTED:
         return "drafted"
-    return "needs_human(" + "+".join(problem.value for problem in draft.problems) + ")"
+    word = "holding" if draft.status == DraftStatus.HOLDING_REPLY else "needs_human"
+    return word + "(" + "+".join(problem.value for problem in draft.problems) + ")"
 
 
 def format_summary(rows: list[tuple[str, list[DraftResult]]]) -> str:
@@ -29,9 +30,14 @@ def format_summary(rows: list[tuple[str, list[DraftResult]]]) -> str:
     lines = [f"{ticket_id}  " + "  |  ".join(summary_cell(draft) for draft in drafts) for ticket_id, drafts in rows]
     called = [draft for _, drafts in rows for draft in drafts if draft.model_name is not None]
     passed = sum(1 for draft in called if draft.status == DraftStatus.DRAFTED)
+    holding = sum(1 for draft in called if draft.status == DraftStatus.HOLDING_REPLY)
     problems = Counter(problem.value for draft in called for problem in draft.problems)
 
-    lines += ["", f"LLM drafts: {len(called)}   passed the checks: {passed}   dropped: {len(called) - passed}"]
+    lines += [
+        "",
+        f"LLM drafts: {len(called)}   passed the checks: {passed}   "
+        f"holding reply: {holding}   dropped: {len(called) - passed - holding}",
+    ]
     if problems:
         lines.append("problems: " + ", ".join(f"{name} x{count}" for name, count in problems.most_common()))
     return "\n".join(lines)
@@ -49,6 +55,10 @@ def _format_draft(draft: DraftResult, title: str) -> list[str]:
     if draft.status == DraftStatus.DRAFTED:
         lines += ["Reply:", "```", draft.reply_text or "", "```"]
         lines.append(f"Cited: {', '.join(draft.cited_chunk_ids)}")
+    elif draft.status == DraftStatus.HOLDING_REPLY:
+        lines += ["Holding reply (written by our code, not by Gemini):", "```", draft.reply_text or "", "```"]
+        if draft.rejected_reply_text:
+            lines += ["", "Gemini's own text, not used (for the reviewer only):", "```", draft.rejected_reply_text, "```"]
     else:
         lines.append("No draft is ready. A human must handle this ticket.")
         if draft.rejected_reply_text:
