@@ -23,6 +23,38 @@ _NEGATION = re.compile(
 )
 _NEGATION_OR_IF = re.compile(_NEGATION.pattern + r"|\b(?:if|whether)\b", re.IGNORECASE)
 
+# "not" only cancels a match inside the same clause, and reassurances are not denials
+_CLAUSE_BREAK = re.compile(r"[.!?,;:\n—–،؛؟]")
+_REASSURANCE = re.compile(r"\b(?:do not worry|no need to worry|no worries|no problem)\b|لا\s+(?:تقلق|داعي للقلق)", re.IGNORECASE)
+
+# deadlines: a number together with a time unit, in digits, English words or Arabic words
+_EN_UNITS = r"(hour|day|week|month)s?\b"
+_EN_COUNT = r"\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty"
+_EN_DURATION = re.compile(rf"\b({_EN_COUNT})[\s-]+(?:(?:business|working)\s+)?{_EN_UNITS}(?!\s+ago)")
+_EN_SINGLE = re.compile(rf"\b(?:within|in)\s+an?\s+(?:(?:business|working)\s+)?{_EN_UNITS}")
+
+_AR_UNITS = {
+    "ساعة": "hour", "ساعه": "hour", "ساعات": "hour",
+    "يوم": "day", "يوما": "day", "يوماً": "day", "أيام": "day", "ايام": "day",
+    "أسبوع": "week", "اسبوع": "week", "أسابيع": "week", "اسابيع": "week",
+    "شهر": "month", "شهور": "month", "أشهر": "month",
+}
+_AR_DUALS = {
+    "ساعتين": "hour", "ساعتان": "hour", "يومين": "day", "يومان": "day",
+    "أسبوعين": "week", "اسبوعين": "week", "أسبوعان": "week", "شهرين": "month", "شهران": "month",
+}
+_AR_COUNTS = {
+    "واحد": 1, "ثلاث": 3, "ثلاثة": 3, "تلات": 3, "تلاتة": 3, "أربع": 4, "أربعة": 4, "اربع": 4,
+    "خمس": 5, "خمسة": 5, "ست": 6, "ستة": 6, "سبع": 7, "سبعة": 7, "ثمان": 8, "ثمانية": 8,
+    "تمن": 8, "تسع": 9, "تسعة": 9, "عشر": 10, "عشرة": 10, "عشرين": 20, "ثلاثين": 30,
+}
+_AR_START = r"(?<![\u0600-\u06FF])(?<!منذ )[وبل]?"
+_AR_END = r"(?![\u0600-\u06FF])"
+_AR_UNIT = "|".join(_AR_UNITS)
+_AR_DURATION = re.compile(rf"{_AR_START}(\d+|{'|'.join(_AR_COUNTS)})\s*({_AR_UNIT}){_AR_END}")
+_AR_DUAL = re.compile(rf"{_AR_START}(?:ال)?({'|'.join(_AR_DUALS)}){_AR_END}")
+_AR_SINGLE = re.compile(rf"(?:خلال|بعد)\s+({_AR_UNIT}){_AR_END}")
+
 _RESULT_VERBS = (
     "refunded|reversed|returned|credited|reimbursed|resolved|fixed|approved|restored|recovered"
 )
@@ -50,6 +82,12 @@ _DONE_VERBS = (
     "blocked|escalated|refunded|reversed|opened|sent|issued|processed|cancel(?:l)?ed|replaced"
     "|updated|approved|resolved|credited|frozen|unblocked|fixed"
 )
+# work that is "under way" ("is being passed / escalated" stays allowed, the prompt asks for it)
+_UNDER_WAY = (
+    r"reviewing|processing|checking|investigating|verifying|escalating|blocking|looking\s+into|working\s+on"
+)
+_AR_WORK = r"(?:ال)?(?:تحقق|مراجعة|فحص|معالجة|متابعة|حظر|تصعيد|إيقاف|ايقاف|عمل)"
+
 _ACTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
@@ -59,6 +97,12 @@ _ACTION_PATTERNS = [
         r"(?<![\u0600-\u06FF])تم\s+(?:حظر|إيقاف|ايقاف|وقف|تصعيد|استرداد|رد|إعادة|اعادة|إلغاء|الغاء|فتح|إصدار|اصدار"
         r"|إرسال|ارسال|تجميد|استبدال)",
         r"قمنا\s+ب(?:حظر|إيقاف|تصعيد|استرداد|إلغاء|فتح|إصدار|إرسال|تجميد|استبدال)",
+        rf"\b(?:(?:we|i)(?:\s+are|\s+am|'re|'m)|(?:the|our)\s+(?:team|bank)\s+is)\s+"
+        rf"(?:(?:currently|now|already)\s+)?(?:{_UNDER_WAY})\b",
+        r"\bis\s+(?:(?:currently|now)\s+)?being\s+(?:reviewed|processed|checked|investigated|verified|blocked)\b",
+        rf"(?<![\u0600-\u06FF])(?<!سوف )و?(?:نقوم|نعمل)\s+(?:حالي\S*\s+)?(?:ب|على\s+){_AR_WORK}",
+        rf"(?:جاري|جارى|جارٍ|يتم\s+حالي\S*|قيد)\s+{_AR_WORK}",
+        r"(?<![\u0600-\u06FF])و?(?:بنراجع|بنتحقق|بنتأكد|بنفحص|بنعالج|شغالين)",
     )
 ]
 
@@ -79,6 +123,22 @@ def extract_numbers(text: str) -> set[str]:
     return found
 
 
+def extract_durations(text: str) -> set[tuple[int, str]]:
+    """Deadlines such as "2 business days", "two hours" or "يومين", as (number, unit)."""
+    text = normalize_digits(text).lower()
+    found = set()
+    for count, unit in _EN_DURATION.findall(text):
+        value = int(count) if count.isdigit() else 1 if count == "one" else _NUMBER_WORDS[count]
+        found.add((value, unit))
+    found |= {(1, unit) for unit in _EN_SINGLE.findall(text)}
+    for count, unit in _AR_DURATION.findall(text):
+        value = int(count) if count.isdigit() else _AR_COUNTS[count]
+        found.add((value, _AR_UNITS[unit]))
+    found |= {(2, _AR_DUALS[word]) for word in _AR_DUAL.findall(text)}
+    found |= {(1, _AR_UNITS[unit]) for unit in _AR_SINGLE.findall(text)}
+    return found
+
+
 def _leaks_sensitive_data(reply: str, ticket: str) -> bool:
     reply, ticket = normalize_digits(reply), normalize_digits(ticket)
     if _CARD_NUMBER.search(reply) or _SECRET_VALUE.search(reply):
@@ -92,17 +152,20 @@ def _leaks_sensitive_data(reply: str, ticket: str) -> bool:
 
 def _has_unsupported_number(reply: str, ticket: str, cited_texts: list[str]) -> bool:
     allowed = extract_numbers(ticket)
+    deadlines: set[tuple[int, str]] = set()  # from the policy only: the ticket is untrusted
     for text in cited_texts:
         allowed |= extract_numbers(text)
-    return bool(extract_numbers(reply) - allowed)
+        deadlines |= extract_durations(text)
+    return bool(extract_numbers(reply) - allowed or extract_durations(reply) - deadlines)
 
 
 def _matches_without_guard(patterns: list[re.Pattern], guard: re.Pattern, text: str) -> bool:
-    """True if a pattern matches and the 40 characters before it hold no 'not', 'cannot', 'if'..."""
+    """True if a pattern matches and its own clause holds no 'not', 'cannot', 'if'... before it."""
     text = text.replace("’", "'")
     for pattern in patterns:
         for match in pattern.finditer(text):
-            window = text[max(0, match.start() - 40) : match.start()]
+            before = text[max(0, match.start() - 40) : match.start()]
+            window = _REASSURANCE.sub(" ", _CLAUSE_BREAK.split(before)[-1])
             if not guard.search(window):
                 return True
     return False

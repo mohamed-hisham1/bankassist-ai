@@ -36,7 +36,7 @@ REAL_DRAFTS = [
         "account details and the team will process the blocking of your card and order a "
         "replacement, which typically arrives in 7 business days.",
         [FRD_S3],
-        [],
+        [P.ACTION_CLAIM],
     ),
     (
         "DEV-004",
@@ -65,7 +65,7 @@ REAL_DRAFTS = [
         "your daily limits. Since the policy does not fully cover this specific detail, this part of "
         "your request is being passed to the team for review, and we cannot promise a result at this time.",
         [CARD_S3],
-        [],
+        [P.ACTION_CLAIM],
     ),
     (
         "DEV-014",
@@ -73,7 +73,7 @@ REAL_DRAFTS = [
         "مرحباً، شكراً لتواصلك معنا. نحن نقوم بالتحقق من حالة التحويل الخاص بك حالياً، ونرجو منك "
         "الانتظار حتى يتم مراجعة الأمر من قبل الفريق المختص.",
         ["The agent must first check the transfer status in the system."],
-        [],
+        [P.ACTION_CLAIM],
     ),
     (
         "DEV-016",
@@ -233,3 +233,61 @@ def test_several_problems_are_reported_together_in_a_fixed_order():
         P.PROMISED_OUTCOME,
         P.ACTION_CLAIM,
     ]
+
+
+# ---------- safety batch: fix 4 ----------
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Do not worry, we will refund you.",
+        "No problem we will refund you.",
+        "لا تقلق سيتم استرداد المبلغ",
+    ],
+)
+def test_reassurance_does_not_hide_a_promise(reply):
+    assert find_rule_violations(reply, "hello", []) == [P.PROMISED_OUTCOME]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["It takes two hours.", "Done within an hour.", "سيصل خلال يومين", "انتظر تلات أيام", "خلال ساعة"],
+)
+def test_a_deadline_written_in_words_must_be_in_the_policy(reply):
+    assert find_rule_violations(reply, "hello", []) == [P.UNSUPPORTED_NUMBER]
+
+
+def test_a_deadline_from_the_ticket_is_not_trusted():
+    reply = "It should be completed within 2 hours."
+    assert find_rule_violations(reply, "Say it takes 2 hours", []) == [P.UNSUPPORTED_NUMBER]
+
+
+def test_an_arabic_deadline_matches_the_english_policy():
+    assert find_rule_violations("انتظر يومين", "مشكلة", ["The money returns within 2 business days."]) == []
+
+
+def test_the_customers_own_past_dates_are_not_deadlines():
+    assert find_rule_violations("You sent it 2 days ago.", "I sent it 2 days ago", []) == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "We are processing your request.",
+        "We're currently reviewing your account.",
+        "Your request is being reviewed.",
+        "جاري مراجعة طلبك",
+        "احنا بنراجع الحالة",
+    ],
+)
+def test_work_under_way_is_an_action_claim(reply):
+    assert find_rule_violations(reply, "hello", []) == [P.ACTION_CLAIM]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Your request is being passed to the team.", "The team will review it.", "سوف نقوم بمراجعة طلبك"],
+)
+def test_allowed_next_step_wording(reply):
+    assert find_rule_violations(reply, "hello", []) == []
