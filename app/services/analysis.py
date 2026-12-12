@@ -22,8 +22,10 @@ class TicketAnalyzer:
 
         decision = decide_priority(classification)
         flags = classification.risk_flags
-        needs_human_review = bool(flags)
         review_reasons = [f"risk_flag:{flag.value}" for flag in flags]
+        if decision.priority == Priority.URGENT:
+            review_reasons.append("urgent_priority")
+        needs_human_review = bool(review_reasons)
 
         return TicketAnalysis(
             categories=classification.categories,
@@ -40,7 +42,7 @@ class TicketAnalyzer:
             categories=[TicketCategory.OTHER],
             risk_flags=[],
             priority=Priority.HIGH,
-            Priority_reasons=["AI output was invalid, so a human must read this ticket"],
+            Priority_reasons=["Automatic classification failed, so a human must read this ticket"],
             needs_human_review=True,
             review_reasons=["classification_failed"],
             rationale="Automatic classification failed. Please review this ticket manually.",

@@ -1,3 +1,6 @@
+import logging
+from html import escape
+
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage,SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -5,6 +8,8 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.schemas.ticket import TicketClassification,TicketCreate
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """You classify customer-support tickets for a generalized banking support system.
 
@@ -45,7 +50,7 @@ Keep the rationale under 300 characters. Do not repeat customer personal data.""
 
 
 class ClassificationError(Exception):
-    """The model output could not be turned into a valid TicketClassification."""
+    """No valid TicketClassification: the output was wrong, or the call itself failed."""
 
 class TicketClassifier:
     def __init__(self,structured_llm=None):
@@ -60,10 +65,13 @@ class TicketClassifier:
 
 
     def classify(self,ticket:TicketCreate) -> TicketClassification:
+        # escaped, so customer text cannot close our <ticket> tag
+        subject = escape(ticket.subject, quote=False)
+        message = escape(ticket.message, quote=False)
         messages = [
             SystemMessage(content=SYSTEM_PROMPT),
             HumanMessage(
-                content=f"<ticket>\nSubject: {ticket.subject}\nMessage: {ticket.message}\n</ticket>"
+                content=f"<ticket>\nSubject: {subject}\nMessage: {message}\n</ticket>"
             ),
         ]
         try:
@@ -73,3 +81,6 @@ class TicketClassifier:
             )
         except (ValidationError,OutputParserException) as e:
             raise ClassificationError(f"invalid classifier output: {e}") from e
+        except Exception as e:  # network, quota, timeout... any failure of the outside service
+            logger.exception("classifier LLM call failed")
+            raise ClassificationError("classifier call failed") from e
