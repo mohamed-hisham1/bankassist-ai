@@ -242,7 +242,7 @@ def test_ticket_text_cannot_close_our_ticket_tag():
 
 def test_the_llm_receives_a_system_message_and_the_ticket_message():
     llm = FakeLLM(result=_good_draft())
-    ResponseDrafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    _drafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     system_message, human_message = llm.messages
     assert system_message.type == "system" and human_message.type == "human"
@@ -252,25 +252,25 @@ def test_the_llm_receives_a_system_message_and_the_ticket_message():
 
 def test_dropped_draft_keeps_its_text_only_in_the_reviewer_field():
     bad = LLMDraft(reply_text="Wait 3 days.", cited_chunk_ids=["FRD-001-S9"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.reply_text is None # still empty: nothing unchecked looks ready
     assert result.rejected_reply_text == "Wait 3 days."
 
 
 def test_a_good_draft_has_no_rejected_text():
-    result = ResponseDrafter(FakeLLM(result=_good_draft())).draft(_ticket(), _analysis(),
+    result = _drafter(FakeLLM(result=_good_draft())).draft(_ticket(), _analysis(),
     _retrieval(_chunk()))
     assert result.status == DraftStatus.DRAFTED
     assert result.rejected_reply_text is None
 
 
 def test_failures_without_a_parsed_draft_have_no_rejected_text():
-    no_policy = ResponseDrafter(FakeLLM()).draft(_ticket(), _analysis(), _no_policy())
-    llm_down = ResponseDrafter(FakeLLM(error=RuntimeError("quota"))).draft(
+    no_policy = _drafter(FakeLLM()).draft(_ticket(), _analysis(), _no_policy())
+    llm_down = _drafter(FakeLLM(error=RuntimeError("quota"))).draft(
     _ticket(), _analysis(), _retrieval(_chunk())
     )
-    broken = ResponseDrafter(FakeLLM(result={"reply_text": "Hello"})).draft(
+    broken = _drafter(FakeLLM(result={"reply_text": "Hello"})).draft(
     _ticket(), _analysis(), _retrieval(_chunk())
     )
     for result in (no_policy, llm_down, broken):
@@ -280,7 +280,7 @@ def test_a_promised_refund_is_dropped_and_kept_for_the_reviewer_only():
     bad = LLMDraft(
         reply_text="We will refund you. Please wait 3 business days.", cited_chunk_ids=["CARD-001-S2"]
     )
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.problems == [DraftProblem.PROMISED_OUTCOME]
@@ -291,7 +291,7 @@ def test_a_promised_refund_is_dropped_and_kept_for_the_reviewer_only():
 def test_a_number_from_a_retrieved_but_uncited_chunk_is_dropped():
     limit = _chunk("TR-001-S4", text="The daily limit is 50,000 EGP.")
     bad = LLMDraft(reply_text="Your limit is 50,000 EGP.", cited_chunk_ids=["CARD-001-S2"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk(), limit))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk(), limit))
 
     assert result.problems == [DraftProblem.UNSUPPORTED_NUMBER]
 
@@ -299,7 +299,7 @@ def test_a_number_from_a_retrieved_but_uncited_chunk_is_dropped():
 def test_a_pin_from_the_ticket_is_never_repeated():
     ticket = _ticket("My PIN 4821 keeps failing.")
     bad = LLMDraft(reply_text="We checked 4821 for you.", cited_chunk_ids=["CARD-001-S2"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
 
     assert DraftProblem.SENSITIVE_DATA_IN_REPLY in result.problems
     assert result.reply_text is None

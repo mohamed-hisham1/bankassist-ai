@@ -329,12 +329,15 @@ def test_work_under_way_is_an_action_claim(reply):
 )
 def test_new_mandatory_flagged_sentences(reply):
     violations = find_rule_violations(reply, "hello", [])
-    assert len(violations) > 0
+    assert P.ACTION_CLAIM in violations or P.PROMISED_OUTCOME in violations
 
 
 @pytest.mark.parametrize(
     "reply",
     [
+        "Your request is being passed to the team.",
+        "The team will review it.",
+        "سوف نقوم بمراجعة طلبك",
         "Your request is being passed to the team for review.",
         "Please block your card or account access.",
         "We have received your report.",

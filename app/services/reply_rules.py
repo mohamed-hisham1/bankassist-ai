@@ -94,9 +94,8 @@ _AR_WORK = r"(?:ال)?(?:تحقق|مراجعة|فحص|معالجة|متابعة|
 _ACTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
-        rf"\b(?:we|i)\s+(?:already\s+|just\s+)?(?:{_DONE_VERBS})\b",
-        rf"\b(?:card|account|transfer|payment|case|request)\b[^.]{0,20}\b(?:is|are)\s+(?:now\s+|already\s+|successfully\s+)(?:{_DONE_VERBS})\b",
-        rf"\bwe(?:\s+have|'ve)\s+(?:already\s+)?(?:{_DONE_VERBS})\b",
+        rf"\b(?:we|i)(?:\s+have|'ve)?\s+(?:already\s+|just\s+)?(?:{_DONE_VERBS})\b",
+        rf"\b(?:card|account|transfer|payment|case|request)\b[^.]{{0,20}}\b(?:is|are)\s+(?:now\s+|already\s+|successfully\s+)(?:{_DONE_VERBS})\b",
         r"\b(?:card|account|case|request|transfer|payment|refund|replacement|report|ticket|complaint|inquiry|matter)\b[^.]{0,20}"
         rf"\b(?:has|have)\s+(?:now\s+|already\s+)?been\s+(?:{_DONE_VERBS})\b",
         r"(?<![\u0600-\u06FF])تم\s+(?:حظر|إيقاف|ايقاف|وقف|تصعيد|استرداد|رد|إعادة|اعادة|إلغاء|الغاء|فتح|إصدار|اصدار"
