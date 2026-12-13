@@ -5,6 +5,26 @@ from app.schemas.ticket import Priority, TicketAnalysis, TicketCategory, TicketC
 from app.services.drafter import PROMPT_VERSION, ResponseDrafter, build_prompt
 from app.services.holding_reply import ARABIC, ENGLISH
 
+import pytest
+
+
+class FakeVerifier:
+    """Stands in for DraftVerifier. Remembers how many times it was called and what it returns."""
+
+    def __init__(self, problems=None):
+        self.problems = problems or []
+        self.calls = 0
+
+    def verify(self, ticket_text, reply_text, cited_texts):
+        self.calls += 1
+        return self.problems
+
+
+def _drafter(llm, verifier=None, skip_verifier=False):
+    if verifier is None and not skip_verifier:
+        verifier = FakeVerifier([])
+    return ResponseDrafter(llm, verifier=verifier, skip_verifier=skip_verifier)
+
 
 class FakeLLM:
     """Stands in for Gemini. Remembers what it was asked, so tests can inspect it."""
@@ -71,7 +91,7 @@ def _good_draft():
 
 def test_good_draft_is_returned_with_citations_and_metadata():
     llm = FakeLLM(result=_good_draft())
-    result = ResponseDrafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.DRAFTED
     assert result.reply_text == _good_draft().reply_text
@@ -84,7 +104,7 @@ def test_good_draft_is_returned_with_citations_and_metadata():
 
 def test_no_relevant_policy_goes_to_a_human_without_calling_the_llm():
     llm = FakeLLM(result=_good_draft())
-    result = ResponseDrafter(llm).draft(_ticket(), _analysis(), _no_policy())
+    result = _drafter(llm).draft(_ticket(), _analysis(), _no_policy())
 
     assert llm.calls == 0
     assert result.status == DraftStatus.NEEDS_HUMAN
@@ -96,7 +116,7 @@ def test_no_relevant_policy_goes_to_a_human_without_calling_the_llm():
 def test_ok_status_with_no_chunks_is_treated_as_no_policy():
     llm = FakeLLM(result=_good_draft())
     empty_but_ok = RetrievalResult(query="q", status=RetrievalStatus.OK, chunks=[])
-    result = ResponseDrafter(llm).draft(_ticket(), _analysis(), empty_but_ok)
+    result = _drafter(llm).draft(_ticket(), _analysis(), empty_but_ok)
 
     assert llm.calls == 0
     assert result.problems == [DraftProblem.NO_RELEVANT_POLICY]
@@ -104,7 +124,7 @@ def test_ok_status_with_no_chunks_is_treated_as_no_policy():
 
 def test_llm_failure_does_not_crash_and_goes_to_a_human():
     llm = FakeLLM(error=RuntimeError("quota exceeded"))
-    result = ResponseDrafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.problems == [DraftProblem.LLM_ERROR]
@@ -113,7 +133,7 @@ def test_llm_failure_does_not_crash_and_goes_to_a_human():
 
 def test_invalid_llm_output_goes_to_a_human():
     llm = FakeLLM(result={"reply_text": "Hello"})  # cited_chunk_ids is missing
-    result = ResponseDrafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(llm).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.problems == [DraftProblem.INVALID_OUTPUT]
@@ -121,7 +141,7 @@ def test_invalid_llm_output_goes_to_a_human():
 
 def test_citing_a_chunk_that_was_not_retrieved_drops_the_draft():
     bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=["FRD-001-S9"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.problems == [DraftProblem.UNKNOWN_CITATION]
@@ -131,7 +151,7 @@ def test_citing_a_chunk_that_was_not_retrieved_drops_the_draft():
 
 def test_a_draft_without_citations_becomes_the_holding_reply():
     bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=[])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.HOLDING_REPLY
     assert result.reply_text == ENGLISH  # written by our code, not by the LLM
@@ -143,14 +163,14 @@ def test_a_draft_without_citations_becomes_the_holding_reply():
 def test_the_holding_reply_follows_the_language_of_the_ticket():
     ticket = _ticket("حولت ٢٠٠٠ جنيه لصاحبي ومحدش استلمها")
     bad = LLMDraft(reply_text="من فضلك انتظر.", cited_chunk_ids=[])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(ticket, _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.HOLDING_REPLY and result.reply_text == ARABIC
 
 
 def test_no_citations_plus_another_problem_is_still_dropped_not_replaced():
     bad = LLMDraft(reply_text="Please wait 9 business days.", cited_chunk_ids=[])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    result = _drafter(FakeLLM(result=bad)).draft(_ticket(), _analysis(), _retrieval(_chunk()))
 
     assert result.status == DraftStatus.NEEDS_HUMAN
     assert result.problems == [DraftProblem.NO_CITATIONS, DraftProblem.UNSUPPORTED_NUMBER]
@@ -166,7 +186,7 @@ GUARDRAIL = dict(
 
 def test_a_guardrail_is_never_a_source_so_its_number_is_not_allowed():
     bad = LLMDraft(reply_text="The normal review time is 10 business days.", cited_chunk_ids=["CARD-001-S6"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(
+    result = _drafter(FakeLLM(result=bad)).draft(
         _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
     )
 
@@ -177,7 +197,7 @@ def test_a_guardrail_is_never_a_source_so_its_number_is_not_allowed():
 
 def test_citing_only_a_guardrail_with_a_clean_text_gives_the_holding_reply():
     bad = LLMDraft(reply_text="Your request is being passed to the team.", cited_chunk_ids=["CARD-001-S6"])
-    result = ResponseDrafter(FakeLLM(result=bad)).draft(
+    result = _drafter(FakeLLM(result=bad)).draft(
         _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
     )
 
@@ -188,7 +208,7 @@ def test_a_guardrail_citation_is_removed_but_the_real_citation_stays():
     draft = LLMDraft(
         reply_text="Please wait 3 business days.", cited_chunk_ids=["CARD-001-S6", "CARD-001-S2"]
     )
-    result = ResponseDrafter(FakeLLM(result=draft)).draft(
+    result = _drafter(FakeLLM(result=draft)).draft(
         _ticket(), _analysis(), _retrieval(_chunk(), _chunk(**GUARDRAIL))
     )
 
@@ -304,3 +324,42 @@ def test_prompt_v4_keeps_its_new_rules():
         "never a guardrail section",
     ):
         assert phrase in system_text
+
+
+def test_missing_verifier_raises_value_error():
+    with pytest.raises(ValueError, match="pass verifier=.* or skip_verifier=True"):
+        ResponseDrafter(FakeLLM())
+
+
+def test_skip_verifier_works_and_returns_draft():
+    drafter = ResponseDrafter(FakeLLM(result=_good_draft()), skip_verifier=True)
+    result = drafter.draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    assert result.status == DraftStatus.DRAFTED
+
+
+def test_verifier_called_exactly_once_when_cheap_checks_pass():
+    verifier = FakeVerifier([])
+    drafter = ResponseDrafter(FakeLLM(result=_good_draft()), verifier=verifier)
+    result = drafter.draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    assert result.status == DraftStatus.DRAFTED
+    assert verifier.calls == 1
+
+
+def test_verifier_not_called_when_cheap_checks_fail():
+    verifier = FakeVerifier([])
+    bad = LLMDraft(reply_text="Please wait.", cited_chunk_ids=["FRD-001-S9"])
+    drafter = ResponseDrafter(FakeLLM(result=bad), verifier=verifier)
+    result = drafter.draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.problems == [DraftProblem.UNKNOWN_CITATION]
+    assert verifier.calls == 0
+
+
+def test_verifier_returns_failed_verification_gives_needs_human():
+    verifier = FakeVerifier([DraftProblem.FAILED_VERIFICATION])
+    drafter = ResponseDrafter(FakeLLM(result=_good_draft()), verifier=verifier)
+    result = drafter.draft(_ticket(), _analysis(), _retrieval(_chunk()))
+    assert result.status == DraftStatus.NEEDS_HUMAN
+    assert result.problems == [DraftProblem.FAILED_VERIFICATION]
+    assert result.reply_text is None
+    assert result.rejected_reply_text == _good_draft().reply_text

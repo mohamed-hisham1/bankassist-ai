@@ -86,7 +86,13 @@ def build_prompt(
 class ResponseDrafter:
     """Drafts a policy-grounded reply, or says that a human must handle the ticket."""
 
-    def __init__(self, structured_llm=None, verifier: DraftVerifier | None = None):
+    def __init__(
+        self,
+        structured_llm=None,
+        verifier: DraftVerifier | None = None,
+        *,
+        skip_verifier: bool = False,
+    ):
         if structured_llm is None:
             llm = ChatGoogleGenerativeAI(
                 model=settings.llm_model,
@@ -94,10 +100,13 @@ class ResponseDrafter:
                 temperature=0,
             )
             structured_llm = llm.with_structured_output(LLMDraft)
-            if verifier is None:
+            if verifier is None and not skip_verifier:
                 verifier = DraftVerifier()
+        else:
+            if verifier is None and not skip_verifier:
+                raise ValueError("pass verifier=... or skip_verifier=True")
         self._llm = structured_llm
-        self._verifier = verifier
+        self._verifier = None if skip_verifier else verifier
 
     def draft(
         self, ticket: TicketCreate, analysis: TicketAnalysis, retrieval: RetrievalResult

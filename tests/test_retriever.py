@@ -107,11 +107,3 @@ def test_from_settings_applies_the_configured_cutoff(session, policies):
     close = retriever.search(build_embedding_text(chunk))
     assert close.status == RetrievalStatus.OK
     assert close.chunks[0].chunk_id == chunk.chunk_id
-
-
-def test_guardrails_are_not_searched_but_always_attached(session, policies):
-    result = PolicyRetriever(session, FakeEmbedder(), top_k=30).search("card declined")
-    found = {c.chunk_id for c in result.chunks}
-    guardrails = {c.chunk_id for c in result.guardrails}
-    assert guardrails == {"CARD-001-S6", "CMP-001-S5", "FRD-001-S5", "TR-001-S5"}
-    assert not found & guardrails

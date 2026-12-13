@@ -2,6 +2,8 @@ import pytest
 
 from app.schemas.draft import DraftProblem as P
 from app.services.reply_rules import extract_numbers, find_rule_violations, normalize_digits
+from app.services.holding_reply import ENGLISH, ARABIC
+
 
 # ---------- real drafts from the first Gemini review (dev tickets, one run) ----------
 # Policy texts are copied from data/policies/. Replies are copied from review_runs/draft_review.md.
@@ -310,7 +312,42 @@ def test_work_under_way_is_an_action_claim(reply):
 
 @pytest.mark.parametrize(
     "reply",
-    ["Your request is being passed to the team.", "The team will review it.", "سوف نقوم بمراجعة طلبك"],
+    [
+        "We escalated your case to our specialists.",
+        "We blocked your card.",
+        "Your card is now blocked.",
+        "I have escalated this to the team.",
+        "Your card will be blocked shortly.",
+        "Your money will be back in your account soon.",
+        "I opened a dispute.",
+        "Your account is successfully updated.",
+        "We just refunded the amount.",
+        "Your transfer will soon be credited.",
+        "تم حظر بطاقتك",
+        "قمنا بتصعيد الحالة",
+    ],
 )
-def test_allowed_next_step_wording(reply):
+def test_new_mandatory_flagged_sentences(reply):
+    violations = find_rule_violations(reply, "hello", [])
+    assert len(violations) > 0
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Your request is being passed to the team for review.",
+        "Please block your card or account access.",
+        "We have received your report.",
+        "Please tell us if your card has been blocked.",
+        "We have not blocked your card yet.",
+        "If your card is blocked, please contact us.",
+        "We cannot block the card from this chat.",
+        "The agent checks that the card is not blocked.",
+        "Never share your PIN or OTP with anyone.",
+        ENGLISH,
+        ARABIC,
+        "If your account is updated, let us know.",
+    ],
+)
+def test_new_mandatory_unflagged_sentences(reply):
     assert find_rule_violations(reply, "hello", []) == []

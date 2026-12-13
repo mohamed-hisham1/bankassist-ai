@@ -69,6 +69,8 @@ _PROMISE_PATTERNS = [
         rf"\b(?:will|shall)\s+(?:definitely\s+|certainly\s+)?be\s+(?:{_RESULT_VERBS})\b",
         r"\b(?:money|funds|transfer|payment|amount)\b[^.]{0,30}\bwill\s+(?:definitely\s+)?"
         r"(?:arrive|reach|return|come back)",
+        r"\b(?:money|funds)\b[^.]{0,30}\bwill\s+be\s+back\b",
+        r"\bwill\s+(?:shortly\s+|soon\s+)?be\s+(?:blocked|frozen|unblocked|escalated|replaced|credited)\b",
         r"\bguarantee[ds]?\b",
         r"\bwe\s+promise\b",
         r"سيتم\s+(?:استرداد|رد|إعادة|اعادة|تعويض)",
@@ -92,6 +94,8 @@ _AR_WORK = r"(?:ال)?(?:تحقق|مراجعة|فحص|معالجة|متابعة|
 _ACTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
+        rf"\b(?:we|i)\s+(?:already\s+|just\s+)?(?:{_DONE_VERBS})\b",
+        rf"\b(?:card|account|transfer|payment|case|request)\b[^.]{0,20}\b(?:is|are)\s+(?:now\s+|already\s+|successfully\s+)(?:{_DONE_VERBS})\b",
         rf"\bwe(?:\s+have|'ve)\s+(?:already\s+)?(?:{_DONE_VERBS})\b",
         r"\b(?:card|account|case|request|transfer|payment|refund|replacement|report|ticket|complaint|inquiry|matter)\b[^.]{0,20}"
         rf"\b(?:has|have)\s+(?:now\s+|already\s+)?been\s+(?:{_DONE_VERBS})\b",

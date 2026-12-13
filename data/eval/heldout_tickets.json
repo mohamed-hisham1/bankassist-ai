@@ -99,7 +99,9 @@
     "expected_categories": [
       "card_problems"
     ],
-    "expected_flags": [],
+    "expected_flags": [
+      "escalation_requested"
+    ],
     "expected_policy_ids": [
       "CARD-001",
       "CMP-001"

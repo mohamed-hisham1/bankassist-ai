@@ -13,6 +13,7 @@ ENV/
 # Environment variables & local secrets
 .env
 .env.*
+!.env.example
 *.local
 
 # Distribution / packaging
@@ -43,12 +44,11 @@ coverage.xml
 .ipynb_checkpoints/
 
 # IDEs & OS files
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/
 .DS_Store
 Thumbs.db
-
-.vscode/
 
 review_runs/
 

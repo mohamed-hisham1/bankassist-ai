@@ -65,6 +65,8 @@ The tickets were not used for tuning. The prompts were written by someone who ha
 - Drafts (v4, 27 LLM drafts): 0 hard-rule violations. By hand reading, 19 had no issue and 8 had a problem: overdue complaint not escalated (3), garbled Arabic words (2), delivery date promised before the agent acts (3).
 - The "no policy" ticket was sent to a human 3 of 3 times.
 
+HELD-007's label was corrected after I saw the result (the customer asks for a manager, so escalation_requested is right). The 9/10 flags number above was measured before the correction and has not been re-run.
+
 ## Design Rules
 
 - **Policies are the only source of rules.** Historical cases, when added, are supporting context only.
