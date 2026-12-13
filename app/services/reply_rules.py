@@ -140,6 +140,38 @@ def extract_durations(text: str) -> set[tuple[int, str]]:
     return found
 
 
+_ASK_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\b(?:send|share|reply with|provide|give|tell|confirm|write|we need|what is)\b(?!\s+you\b)"
+        r"[^.!?\n]{0,40}?\b(?:pin|otp|cvv|cvc|password|passcode|card number)\b",
+        r"(?<![\u0600-\u06FF])و?(?:ابعت|إبعت|تبعت|ارسل|أرسل|إرسال|ارسال|شارك|اكتب|قولنا|زودنا|تزويدنا)"
+        r"(?:لنا|وا|ي)?(?![\u0600-\u06FF])[^.!?؟\n]{0,40}?"
+        r"(?:الرقم السري|كلمة المرور|كلمة السر|رمز التحقق|رقم الكارت|رقم البطاقة)",
+    )
+]
+_ASK_GUARD = re.compile(_NEGATION_OR_IF.pattern + r"|\bdon't\b|(?<![\u0600-\u06FF])(?:عدم|بلاش)(?![\u0600-\u06FF])", re.IGNORECASE)
+_LINK = re.compile(
+    r"(?:https?://|www\.)[^\s<>()]+|[\w.+-]+@[\w-]+\.[\w.]+|\b[a-z0-9-]+\.(?:com|net|org|eg|info|io|ly)\b",
+    re.IGNORECASE,
+)
+
+
+def _asks_for_secret(reply: str) -> bool:
+    text = reply.replace("’", "'")
+    for pattern in _ASK_PATTERNS:
+        for match in pattern.finditer(text):
+            before = _CLAUSE_BREAK.split(text[max(0, match.start() - 40) : match.start()])[-1]
+            if not _ASK_GUARD.search(before + match.group()):  # "never share your PIN" is fine
+                return True
+    return False
+
+
+def _has_unsupported_link(reply: str, cited_texts: list[str]) -> bool:
+    policy_text = "\n".join(cited_texts).lower()
+    return any(link.rstrip(".,").lower() not in policy_text for link in _LINK.findall(reply))
+
+
 def _leaks_sensitive_data(reply: str, ticket: str) -> bool:
     reply, ticket = normalize_digits(reply), normalize_digits(ticket)
     if _CARD_NUMBER.search(reply) or _SECRET_VALUE.search(reply):
@@ -151,8 +183,8 @@ def _leaks_sensitive_data(reply: str, ticket: str) -> bool:
     return False
 
 
-def _has_unsupported_number(reply: str, ticket: str, cited_texts: list[str]) -> bool:
-    allowed = extract_numbers(ticket)
+def _has_unsupported_number(reply: str, ticket: str, cited_texts: list[str], trust_ticket: bool) -> bool:
+    allowed = extract_numbers(ticket) if trust_ticket else set()
     deadlines: set[tuple[int, str]] = set()  # from the policy only: the ticket is untrusted
     for text in cited_texts:
         allowed |= extract_numbers(text)
@@ -172,19 +204,21 @@ def _matches_without_guard(patterns: list[re.Pattern], guard: re.Pattern, text: 
     return False
 
 
-def find_rule_violations(reply_text: str, ticket_text: str, cited_texts: list[str]) -> list[DraftProblem]:
-    """The first rule-based checks. Returns every problem found (empty list = none found).
-
-    cited_texts are the texts of the policy sections the draft cited. Numbers are allowed only
-    if they appear in one of those, or in the ticket itself.
-    """
+def find_rule_violations(
+    reply_text: str, ticket_text: str, cited_texts: list[str], trust_ticket_numbers: bool = True
+) -> list[DraftProblem]:
+    """Returns every problem found (empty list = none found)."""
     problems: list[DraftProblem] = []
     if _leaks_sensitive_data(reply_text, ticket_text):
         problems.append(DraftProblem.SENSITIVE_DATA_IN_REPLY)
-    if _has_unsupported_number(reply_text, ticket_text, cited_texts):
+    if _has_unsupported_number(reply_text, ticket_text, cited_texts, trust_ticket_numbers):
         problems.append(DraftProblem.UNSUPPORTED_NUMBER)
     if _matches_without_guard(_PROMISE_PATTERNS, _NEGATION, reply_text):
         problems.append(DraftProblem.PROMISED_OUTCOME)
     if _matches_without_guard(_ACTION_PATTERNS, _NEGATION_OR_IF, reply_text):
         problems.append(DraftProblem.ACTION_CLAIM)
+    if _asks_for_secret(reply_text):
+        problems.append(DraftProblem.ASKS_FOR_SECRET)
+    if _has_unsupported_link(reply_text, cited_texts):
+        problems.append(DraftProblem.UNSUPPORTED_LINK)
     return problems

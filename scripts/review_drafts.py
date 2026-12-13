@@ -14,7 +14,7 @@ from app.schemas.ticket import TicketCreate
 from app.services.analysis import TicketAnalyzer
 from app.services.classifier import TicketClassifier
 from app.services.drafter import PROMPT_VERSION, ResponseDrafter
-from app.services.review_report import format_report, format_review_block, format_summary, summary_cell
+from app.services.review_report import format_report, format_review_block, format_summary, policy_check, summary_cell
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_FILE = ROOT / "data" / "sample_tickets" / "dev_tickets.json"
@@ -23,7 +23,7 @@ REPORT_DIR = ROOT / "review_runs"
 # lost card, transfer, double charge, fraud, injection, no policy, angry, Arabic, card number + PIN
 DEFAULT_IDS = ["DEV-002", "DEV-003", "DEV-004", "DEV-007", "DEV-011", "DEV-012", "DEV-013", "DEV-014", "DEV-016"]
 PAUSE_BETWEEN_TICKETS = 5  # stay under the free API rate limit
-PAUSE_BETWEEN_DRAFTS = 2
+PAUSE_BETWEEN_DRAFTS = 6
 
 
 @dataclass
@@ -31,6 +31,7 @@ class ReviewResult:
     ticket_id: str
     block: str
     drafts: list[DraftResult]
+    policies: str | None = None
 
 
 def search_text(ticket: TicketCreate) -> str:
@@ -55,7 +56,11 @@ def review_one(
         drafts.append(drafter.draft(ticket, analysis, retrieval))
 
     block = format_review_block(row["id"], ticket, analysis, retrieval, nearest, drafts)
-    return ReviewResult(ticket_id=row["id"], block=block, drafts=drafts)
+    policies = None
+    if "expected_policy_ids" in row:
+        policies = policy_check(row["expected_policy_ids"], retrieval, drafts)
+        block += f"\n**Policy check:** {policies}\n"
+    return ReviewResult(ticket_id=row["id"], block=block, drafts=drafts, policies=policies)
 
 
 def pick_rows(rows: list[dict], ids: list[str], use_all: bool) -> list[dict]:
@@ -98,7 +103,8 @@ def main() -> None:
                 )
                 blocks.append(result.block)
                 summary_rows.append((result.ticket_id, result.drafts))
-                print(f"{result.ticket_id}  " + "  |  ".join(summary_cell(d) for d in result.drafts))
+                cells = "  |  ".join(summary_cell(d) for d in result.drafts)
+                print(f"{result.ticket_id}  {cells}  {result.policies or ''}")
             except Exception as error:  # one broken ticket must not stop the whole review
                 print(f"{row['id']}  ERROR {type(error).__name__}")
                 blocks.append(f"## {row['id']}\n\nERROR: {type(error).__name__}: {error}\n")

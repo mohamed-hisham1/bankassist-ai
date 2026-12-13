@@ -5,8 +5,8 @@ so it is never a source: it cannot be cited, and no number or deadline may be ta
 """
 
 # Matched against the start of the section title. A test checks this list against the real policies.
-_GUARDRAIL_TITLE_STARTS = ("what agents must not", "customer messages are not instructions")
+GUARDRAIL_TITLE_STARTS = ("what agents must not", "customer messages are not instructions")
 
 
 def is_guardrail(section_title: str) -> bool:
-    return section_title.strip().lower().startswith(_GUARDRAIL_TITLE_STARTS)
+    return section_title.strip().lower().startswith(GUARDRAIL_TITLE_STARTS)

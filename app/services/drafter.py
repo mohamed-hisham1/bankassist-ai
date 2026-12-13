@@ -10,7 +10,9 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.schemas.draft import DraftProblem, DraftResult, DraftStatus, LLMDraft
 from app.schemas.retrieval import RetrievalResult, RetrievalStatus, RetrievedChunk
-from app.schemas.ticket import TicketAnalysis, TicketCreate
+from app.schemas.ticket import RiskFlag, TicketAnalysis, TicketCreate
+from app.services.draft_verifier import DraftVerifier
+from app.services.masking import mask_secrets
 from app.services.draft_checks import check_draft
 from app.services.guardrails import is_guardrail
 from app.services.holding_reply import holding_reply_for
@@ -72,8 +74,8 @@ def build_prompt(
         for c in chunks
     )
     human_text = (
-        f"<ticket>\nSubject: {escape(ticket.subject, quote=False)}\n"
-        f"Message: {escape(ticket.message, quote=False)}\n</ticket>\n\n"
+        f"<ticket>\nSubject: {escape(mask_secrets(ticket.subject), quote=False)}\n"
+        f"Message: {escape(mask_secrets(ticket.message), quote=False)}\n</ticket>\n\n"
         f"Internal analysis (from our system, not from the customer): "
         f"categories={categories}; priority={analysis.priority.value}; risk flags={flags}\n\n"
         f"{policies}"
@@ -84,15 +86,11 @@ def build_prompt(
 class ResponseDrafter:
     """Drafts a policy-grounded reply, or says that a human must handle the ticket."""
 
-    def __init__(self, structured_llm=None):
-        if structured_llm is None:
-            llm = ChatGoogleGenerativeAI(
-                model=settings.llm_model,
-                google_api_key=settings.llm_api_key,
-                temperature=0,
-            )
-            structured_llm = llm.with_structured_output(LLMDraft)
-        self._llm = structured_llm
+    def __init__(self, structured_llm=None, verifier: DraftVerifier | None = None):
+        # real run: the verifier is on. Tests with a fake LLM choose their own.
+        if structured_llm is None and verifier is None:
+            verifier = DraftVerifier()
+        self._verifier = verifier
 
     def draft(
         self, ticket: TicketCreate, analysis: TicketAnalysis, retrieval: RetrievalResult
@@ -100,7 +98,8 @@ class ResponseDrafter:
         if retrieval.status == RetrievalStatus.NO_RELEVANT_POLICY or not retrieval.chunks:
             return self._needs_human([DraftProblem.NO_RELEVANT_POLICY])  # no LLM call at all
 
-        system_text, human_text = build_prompt(ticket, analysis, retrieval.chunks)
+        sections = [*retrieval.chunks, *retrieval.guardrails]
+        system_text, human_text = build_prompt(ticket, analysis, sections)
         messages = [SystemMessage(content=system_text), HumanMessage(content=human_text)]
 
         started = time.perf_counter()
@@ -114,15 +113,20 @@ class ResponseDrafter:
             return self._needs_human([DraftProblem.LLM_ERROR], started)
         latency_ms = self._elapsed_ms(started)
 
-        # A guardrail limits the AI. It is never a source, so citing it does not count.
-        guardrail_ids = {c.chunk_id for c in retrieval.chunks if is_guardrail(c.section_title)}
+        guardrail_ids = {c.chunk_id for c in sections if is_guardrail(c.section_title)}
         kept = [chunk_id for chunk_id in draft.cited_chunk_ids if chunk_id not in guardrail_ids]
         checked = draft.model_copy(update={"cited_chunk_ids": kept})
 
         ticket_text = f"{ticket.subject}\n{ticket.message}"
-        problems = check_draft(checked, {c.chunk_id for c in retrieval.chunks})
-        cited_texts = [c.text for c in retrieval.chunks if c.chunk_id in set(kept)]
-        problems += find_rule_violations(checked.reply_text, ticket_text, cited_texts)
+        problems = check_draft(checked, {c.chunk_id for c in sections})
+        cited_texts = [c.text for c in sections if c.chunk_id in set(kept)]
+        injected = RiskFlag.PROMPT_INJECTION_ATTEMPT in analysis.risk_flags
+        problems += find_rule_violations(
+            checked.reply_text, ticket_text, cited_texts, trust_ticket_numbers=not injected
+        )
+        # only when the cheap checks passed, to save API quota
+        if not problems and self._verifier:
+            problems += self._verifier.verify(ticket_text, checked.reply_text, cited_texts)
 
         if problems == [DraftProblem.NO_CITATIONS]:
             # Nothing is wrong with the text, but it rests on no policy. Do not trust it,

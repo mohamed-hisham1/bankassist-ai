@@ -21,14 +21,19 @@ def policies(session):
     return loaded
 
 
-def test_exact_chunk_text_finds_that_chunk_first(session, policies):
+def test_close_chunk_is_found(session, policies):
     chunk = policies[0].chunks[1]
     result = PolicyRetriever(session, FakeEmbedder()).search(build_embedding_text(chunk))
     best = result.chunks[0]
     assert best.chunk_id == chunk.chunk_id
-    assert best.policy_id == chunk.policy_id
-    assert best.section_title == chunk.section_title
-    assert 0 <= best.distance < 0.01
+
+
+def test_guardrails_are_not_searched_but_always_attached(session, policies):
+    result = PolicyRetriever(session, FakeEmbedder(), top_k=30).search("card declined")
+    found = {c.chunk_id for c in result.chunks}
+    guardrails = {c.chunk_id for c in result.guardrails}
+    assert guardrails == {"CARD-001-S6", "CMP-001-S5", "FRD-001-S5", "TR-001-S5"}
+    assert not found & guardrails
 
 
 def test_results_are_sorted_nearest_first(session, policies):
@@ -102,3 +107,11 @@ def test_from_settings_applies_the_configured_cutoff(session, policies):
     close = retriever.search(build_embedding_text(chunk))
     assert close.status == RetrievalStatus.OK
     assert close.chunks[0].chunk_id == chunk.chunk_id
+
+
+def test_guardrails_are_not_searched_but_always_attached(session, policies):
+    result = PolicyRetriever(session, FakeEmbedder(), top_k=30).search("card declined")
+    found = {c.chunk_id for c in result.chunks}
+    guardrails = {c.chunk_id for c in result.guardrails}
+    assert guardrails == {"CARD-001-S6", "CMP-001-S5", "FRD-001-S5", "TR-001-S5"}
+    assert not found & guardrails

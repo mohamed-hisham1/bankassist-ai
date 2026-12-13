@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.policy import PolicyChunk
 
@@ -22,3 +22,4 @@ class RetrievalResult(BaseModel):
     query: str
     status: RetrievalStatus
     chunks: list[RetrievedChunk]
+    guardrails: list[PolicyChunk] = Field(default_factory=list)  # added by code, not by search

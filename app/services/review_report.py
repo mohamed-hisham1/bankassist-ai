@@ -14,6 +14,17 @@ READING_NOTES = (
 )
 
 
+def policy_check(expected: list[str], retrieval: RetrievalResult, drafts: list[DraftResult]) -> str:
+    """Did search find the expected policies, and did the drafts cite them?"""
+    found = {chunk.policy_id for chunk in retrieval.chunks}
+    if not expected:  # no policy covers the ticket, so search should return nothing
+        return "search=OK (no policy)" if not found else f"search=MISS (got {sorted(found)})"
+    search = "OK" if set(expected) <= found else "MISS"
+    drafted = [d for d in drafts if d.status == DraftStatus.DRAFTED]
+    right = sum(set(expected) <= {c.rsplit("-S", 1)[0] for c in d.cited_chunk_ids} for d in drafted)
+    return f"search={search} cited={right}/{len(drafted)}"
+
+
 def summary_cell(draft: DraftResult) -> str:
     """One short word for one draft: 'drafted', 'holding(problem)' or 'needs_human(problem+problem)'."""
     if draft.status == DraftStatus.DRAFTED:

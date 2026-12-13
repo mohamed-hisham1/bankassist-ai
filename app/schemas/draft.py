@@ -20,6 +20,10 @@ class DraftProblem(str, Enum):
     UNSUPPORTED_NUMBER = "unsupported_number"  # a number not found in a cited policy or the ticket
     PROMISED_OUTCOME = "promised_outcome"  # a promised refund, reversal, fix or arrival
     ACTION_CLAIM = "action_claim"  # says an action is already done ("we have escalated")
+    ASKS_FOR_SECRET = "asks_for_secret"
+    UNSUPPORTED_LINK = "unsupported_link"
+    FAILED_VERIFICATION = "failed_verification"
+    VERIFIER_ERROR = "verifier_error"
 
 
 class LLMDraft(BaseModel):

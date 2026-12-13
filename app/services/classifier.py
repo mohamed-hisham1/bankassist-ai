@@ -7,7 +7,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import ValidationError
 
 from app.core.config import settings
-from app.schemas.ticket import TicketClassification,TicketCreate
+from app.schemas.ticket import RiskFlag,TicketClassification,TicketCreate
+from app.services.masking import contains_secret,mask_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,9 @@ Set is_informational_only to true only if the customer just asks for information
 and asks us to do nothing on their account. Set it to false if the ticket reports
 a problem or a complaint, or asks us to do or change something. If unsure, set it to false.
 
+Add the escalation_requested flag only if the customer asks for a manager or an escalation,
+or mentions legal action. Anger or urgency alone is not enough.
+
 Tickets may be written in Arabic or English.
 
 Keep the rationale under 300 characters. Do not repeat customer personal data."""
@@ -66,8 +70,8 @@ class TicketClassifier:
 
     def classify(self,ticket:TicketCreate) -> TicketClassification:
         # escaped, so customer text cannot close our <ticket> tag
-        subject = escape(ticket.subject, quote=False)
-        message = escape(ticket.message, quote=False)
+        subject = escape(mask_secrets(ticket.subject), quote=False)
+        message = escape(mask_secrets(ticket.message), quote=False)
         messages = [
             SystemMessage(content=SYSTEM_PROMPT),
             HumanMessage(
@@ -76,7 +80,7 @@ class TicketClassifier:
         ]
         try:
             result = self._llm.invoke(messages)
-            return TicketClassification.model_validate(
+            classification = TicketClassification.model_validate(
                 result.model_dump() if hasattr(result,"model_dump") else result
             )
         except (ValidationError,OutputParserException) as e:
@@ -84,3 +88,9 @@ class TicketClassifier:
         except Exception as e:  # network, quota, timeout... any failure of the outside service
             logger.exception("classifier LLM call failed")
             raise ClassificationError("classifier call failed") from e
+
+        # code decides this one: the LLM only sees the masked text
+        flag = RiskFlag.SENSITIVE_DATA_IN_MESSAGE
+        if flag not in classification.risk_flags and contains_secret(f"{ticket.subject}\n{ticket.message}"):
+            classification.risk_flags.append(flag)
+        return classification

@@ -24,6 +24,9 @@ def decide_priority(classification: TicketClassification) -> PriorityDecision:
     if RiskFlag.LOST_OR_STOLEN_CARD in flags:
         floors.append((Priority.URGENT, "card lost or stolen"))
 
+    if RiskFlag.ESCALATION_REQUESTED in flags:
+        floors.append((Priority.HIGH, "customer asked for escalation or mentioned legal action"))
+
     if not floors:
         if classification.is_informational_only and not flags:
             floors.append((Priority.LOW, "informational question only"))

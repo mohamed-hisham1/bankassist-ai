@@ -25,6 +25,7 @@ class RiskFlag(str,Enum):
     PROMPT_INJECTION_ATTEMPT = "prompt_injection_attempt"
     SENSITIVE_DATA_IN_MESSAGE = "sensitive_data_in_message"
     MISSING_INFORMATION = "missing_information"
+    ESCALATION_REQUESTED = "escalation_requested"
 
 class TicketCreate(BaseModel):
     """what the API accepts.Treated as untrusted input."""
