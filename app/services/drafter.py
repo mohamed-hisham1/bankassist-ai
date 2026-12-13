@@ -87,9 +87,16 @@ class ResponseDrafter:
     """Drafts a policy-grounded reply, or says that a human must handle the ticket."""
 
     def __init__(self, structured_llm=None, verifier: DraftVerifier | None = None):
-        # real run: the verifier is on. Tests with a fake LLM choose their own.
-        if structured_llm is None and verifier is None:
-            verifier = DraftVerifier()
+        if structured_llm is None:
+            llm = ChatGoogleGenerativeAI(
+                model=settings.llm_model,
+                google_api_key=settings.llm_api_key,
+                temperature=0,
+            )
+            structured_llm = llm.with_structured_output(LLMDraft)
+            if verifier is None:
+                verifier = DraftVerifier()
+        self._llm = structured_llm
         self._verifier = verifier
 
     def draft(
